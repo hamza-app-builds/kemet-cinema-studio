@@ -1,12 +1,12 @@
-const CACHE = "kemet-cinema-v20261224c1";
+const CACHE = "kemet-cinema-v20261224c2";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261224c1",
-  "./js/cinema-catalog.js?v=20261224c1",
-  "./js/cinema-audio.js?v=20261224c1",
-  "./js/cinema-engine.js?v=20261224c1",
-  "./js/app.js?v=20261224c1",
+  "./styles.css?v=20261224c2",
+  "./js/cinema-catalog.js?v=20261224c2",
+  "./js/cinema-audio.js?v=20261224c2",
+  "./js/cinema-engine.js?v=20261224c2",
+  "./js/app.js?v=20261224c2",
   "./manifest.webmanifest",
   "./icons/icon.svg"
 ];

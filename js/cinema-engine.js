@@ -1,11 +1,12 @@
 /* =========================================================================
- * 🎥 محرك الإخراج والعرض السينمائي وتصدير الفيديو — js/cinema-engine.js
- * - 2.5D Motion Cinema Canvas Engine (works 100% OFFLINE & ONLINE on 4GB Tablet & 16GB Oppo!)
- * - Real-time Audio-Driven Actor Speaking Motion & Jaw/Lip-Sync Animation
- * - Shot / Reverse-Shot + Two-Shot Dialogue Composition (Actors talking & replying!)
- * - Uses Scene-Specific Wardrobe-Swapped Actor Photo when set!
- * - 8 Color LUTs + 10 Live Particle VFX + 21:9 Cinema Letterbox + Egyptian TV Credits + Captions
- * - Direct Video Export (.webm) via Canvas captureStream + Mixed Audio MediaRecorder
+ * 🎥 محرك الإخراج والعرض السينمائي v2.0 PRO — js/cinema-engine.js
+ * - 2.5D Motion Cinema Canvas Engine (100% OFFLINE & ONLINE on 4GB Tablet & 16GB Oppo!)
+ * - 8 Real Cinema Framings: Close-Up · Two-Shot · OTS · Split-Phone · Establishing Wide · Dutch Angle · POV · Flashback
+ * - 6 Dynamic Lighting Overlays: Police Strobe · Fire Flicker · Lightning · Golden Sunset · Neon Pulse
+ * - 3 VFX Control Modes: Manual · Auto-AI (live dialogue analysis) · Pre-Prompt
+ * - Locked Filming Location Compositor + Per-Scene Wardrobe & Accessory Photos
+ * - Auto 30s Cinema Promo/Trailer Maker (Narrator M16 + Fast Cuts + Direct Video Export)
+ * - Official Ramadan Series HD Poster Renderer (16:9 & 9:16 PNG Download)
  * ========================================================================= */
 (function () {
   "use strict";
@@ -39,7 +40,7 @@
   }
 
   function drawCover(ctx, img, x, y, w, h, zoom = 1.0, panX = 0, panY = 0) {
-    if (!img) return;
+    if (!img || !img.width || !img.height) return;
     const ir = img.width / img.height;
     const tr = w / h;
     let dw, dh;
@@ -50,21 +51,28 @@
     ctx.drawImage(img, dx, dy, dw, dh);
   }
 
-  function drawActorPlaceholder(ctx, ch, x, y, w, h, energy) {
-    const grad = ctx.createLinearGradient(x, y, x + w, y + h);
-    grad.addColorStop(0, "#1E2952");
-    grad.addColorStop(1, ch?.gender === "female" ? "#7C2D12" : "#0F766E");
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, w, h);
+  function drawActorPlaceholder(ctx, ch, x, y, w, h, energy, locImg) {
+    if (locImg) {
+      ctx.save();
+      ctx.filter = "blur(4px) brightness(0.62)";
+      drawCover(ctx, locImg, x, y, w, h, 1.06, 0, 0);
+      ctx.restore();
+    } else {
+      const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+      grad.addColorStop(0, "#1E2952");
+      grad.addColorStop(1, ch?.gender === "female" ? "#7C2D12" : "#0F766E");
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+    }
 
-    // Stylized silhouette portrait with speaking mouth indicator
     const cx = x + w / 2;
-    const cy = y + h * 0.43;
-    const rad = Math.min(w, h) * 0.17;
+    const cy = y + h * 0.42;
+    const rad = Math.min(w, h) * 0.16;
     ctx.fillStyle = "#FDE68A";
     ctx.beginPath();
     ctx.arc(cx, cy, rad, 0, Math.PI * 2);
     ctx.fill();
+
     // Animated speaking mouth synced to live voice amplitude!
     ctx.fillStyle = "#7C2D12";
     const mh = Math.max(3, rad * 0.12 + energy * rad * 0.34);
@@ -73,18 +81,68 @@
     ctx.fill();
 
     // Shoulders
-    ctx.fillStyle = "#0F172A";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
     ctx.beginPath();
     ctx.ellipse(cx, cy + rad * 1.9, rad * 1.55, rad * 1.05, 0, Math.PI, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = `900 ${Math.round(h * 0.048)}px Cairo, sans-serif`;
+    ctx.font = `900 ${Math.round(h * 0.044)}px Cairo, sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText(ch?.name || "ممثل كميت", cx, y + h * 0.80);
+    ctx.fillText(ch?.name || "ممثل كميت", cx, y + h * 0.77);
     ctx.fillStyle = "#FBBF24";
-    ctx.font = `700 ${Math.round(h * 0.032)}px Cairo, sans-serif`;
-    ctx.fillText(ch?.role || "", cx, y + h * 0.86);
+    ctx.font = `700 ${Math.round(h * 0.030)}px Cairo, sans-serif`;
+    ctx.fillText(ch?.role || "", cx, y + h * 0.83);
+  }
+
+  function drawDynamicLight(ctx, lightId, w, h, tick) {
+    if (!lightId || lightId === "none") return;
+    ctx.save();
+    if (lightId === "police_strobe") {
+      const phase = Math.floor(tick / 9) % 2;
+      const g = ctx.createRadialGradient(
+        phase === 0 ? w * 0.15 : w * 0.85,
+        h * 0.25,
+        10,
+        phase === 0 ? w * 0.15 : w * 0.85,
+        h * 0.25,
+        w * 0.65
+      );
+      g.addColorStop(0, phase === 0 ? "rgba(239, 68, 68, 0.42)" : "rgba(59, 130, 246, 0.45)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (lightId === "fire_flicker") {
+      const inten = 0.16 + 0.14 * Math.abs(Math.sin(tick * 0.27) * Math.cos(tick * 0.13));
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.85, 20, w * 0.5, h * 0.7, w * 0.75);
+      g.addColorStop(0, `rgba(249, 115, 22, ${inten})`);
+      g.addColorStop(0.55, `rgba(234, 88, 12, ${inten * 0.45})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (lightId === "lightning_flash") {
+      if (Math.sin(tick * 0.17) > 0.94) {
+        ctx.fillStyle = "rgba(241, 245, 249, 0.48)";
+        ctx.fillRect(0, 0, w, h);
+      }
+    } else if (lightId === "golden_sunset") {
+      const gx = w * (0.75 + 0.08 * Math.sin(tick * 0.02));
+      const g = ctx.createLinearGradient(0, 0, gx, h);
+      g.addColorStop(0, "rgba(245, 158, 11, 0.22)");
+      g.addColorStop(0.5, "rgba(251, 146, 60, 0.08)");
+      g.addColorStop(1, "rgba(15, 23, 42, 0.12)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (lightId === "neon_pulse") {
+      const p = 0.12 + 0.09 * Math.sin(tick * 0.09);
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, `rgba(236, 72, 153, ${p})`);
+      g.addColorStop(0.5, "rgba(0,0,0,0)");
+      g.addColorStop(1, `rgba(6, 182, 212, ${p + 0.04})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
   }
 
   function drawVfx(ctx, vfxId, w, h, tick) {
@@ -173,47 +231,90 @@
     const barH = Math.round(h * 0.22);
     const barY = h - barH - Math.round(h * 0.055);
     ctx.save();
-    ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
-    ctx.fillRect(w * 0.06, barY, w * 0.88, barH);
+    ctx.fillStyle = "rgba(2, 6, 23, 0.80)";
+    ctx.fillRect(w * 0.05, barY, w * 0.90, barH);
     ctx.strokeStyle = "#F59E0B";
     ctx.lineWidth = 2;
-    ctx.strokeRect(w * 0.06, barY, w * 0.88, barH);
+    ctx.strokeRect(w * 0.05, barY, w * 0.90, barH);
 
-    // Live audio waveform bars next to speaker name
     const bars = 5;
     for (let i = 0; i < bars; i++) {
       const bh = 4 + Math.round((energy * 16 + ((i * 5) % 9)) * Math.max(0.25, energy));
       ctx.fillStyle = "#F59E0B";
-      ctx.fillRect(w * 0.08 + i * 7, barY + 26 - bh / 2, 4, bh);
+      ctx.fillRect(w * 0.075 + i * 7, barY + 26 - bh / 2, 4, bh);
     }
 
     ctx.textAlign = "right";
     ctx.direction = "rtl";
     ctx.fillStyle = "#FBBF24";
-    ctx.font = `900 ${Math.round(h * 0.036)}px Cairo, sans-serif`;
-    const meta = `${speakerName || "الممثل"}${emotion ? ` (${emotion})` : ""}${outfitBadge ? ` · 👗 ${outfitBadge}` : ""}`;
-    ctx.fillText(meta, w * 0.92, barY + Math.round(h * 0.055));
+    ctx.font = `900 ${Math.round(h * 0.034)}px Cairo, sans-serif`;
+    const meta = `${speakerName || "الممثل"}${emotion ? ` (${emotion})` : ""}${outfitBadge ? ` · 👗 ${outfitBadge.slice(0, 26)}` : ""}`;
+    ctx.fillText(meta, w * 0.925, barY + Math.round(h * 0.055));
 
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = `700 ${Math.round(h * 0.042)}px Cairo, sans-serif`;
-    const lines = wrapLines(ctx, lineAr, w * 0.82);
+    ctx.font = `700 ${Math.round(h * 0.041)}px Cairo, sans-serif`;
+    const lines = wrapLines(ctx, lineAr, w * 0.84);
     lines.forEach((ln, idx) => {
-      ctx.fillText(ln, w * 0.92, barY + Math.round(h * 0.115) + idx * Math.round(h * 0.052));
+      ctx.fillText(ln, w * 0.925, barY + Math.round(h * 0.112) + idx * Math.round(h * 0.050));
     });
     ctx.restore();
   }
 
-  function drawLetterbox(ctx, w, h, sceneTitle) {
+  function drawLetterbox(ctx, w, h, sceneTitle, badgeRight) {
     const lh = Math.round(h * 0.055);
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, lh);
     ctx.fillRect(0, h - lh, w, lh);
+    ctx.font = `700 ${Math.round(h * 0.024)}px Cairo, sans-serif`;
     if (sceneTitle) {
-      ctx.fillStyle = "rgba(253, 230, 138, 0.85)";
-      ctx.font = `700 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
+      ctx.fillStyle = "rgba(253, 230, 138, 0.88)";
       ctx.textAlign = "right";
-      ctx.fillText(`🎬 كميت سينما AI · ${sceneTitle}`, w - 16, lh - 8);
+      ctx.fillText(`🎬 كميت سينما AI · ${sceneTitle.slice(0, 56)}`, w - 16, lh - 8);
     }
+    if (badgeRight) {
+      ctx.fillStyle = "rgba(148, 163, 184, 0.9)";
+      ctx.textAlign = "left";
+      ctx.fillText(badgeRight, 16, lh - 8);
+    }
+  }
+
+  function startRecorderIfRequested(canvas, recordVideo) {
+    if (!recordVideo || typeof MediaRecorder === "undefined" || !canvas.captureStream) return { recorder: null, chunks: [] };
+    try {
+      const chunks = [];
+      const videoStream = canvas.captureStream(25);
+      const audioStream = window.KEMET_AUDIO?.getOutputStream();
+      const combined = new MediaStream([
+        ...videoStream.getVideoTracks(),
+        ...(audioStream ? audioStream.getAudioTracks() : []),
+      ]);
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+        ? "video/webm;codecs=vp9,opus"
+        : MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : "";
+      const recorder = mime ? new MediaRecorder(combined, { mimeType: mime }) : new MediaRecorder(combined);
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+      recorder.start(300);
+      return { recorder, chunks };
+    } catch (_) {
+      return { recorder: null, chunks: [] };
+    }
+  }
+
+  function finalizeRecorder(recorder, chunks, filename, onStatus) {
+    if (!recorder || recorder.state === "inactive") return Promise.resolve({ exported: false });
+    return new Promise((resolve) => {
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        onStatus?.(`✅ تم تصدير وحفظ الفيديو (${filename}) بنجاح على جهازك!`);
+        resolve({ exported: true, sizeKb: Math.round(blob.size / 1024) });
+      };
+      recorder.stop();
+    });
   }
 
   function stopPlayback() {
@@ -222,8 +323,142 @@
     window.KEMET_AUDIO?.stopAll();
   }
 
+  function getSceneLocationObj(project, sc) {
+    const locs = project.locations || [];
+    if (sc.locationId) {
+      const found = locs.find((l) => l.id === sc.locationId);
+      if (found) return found;
+    }
+    return locs.find((l) => l.locked) || locs[0] || null;
+  }
+
+  function drawActorComposite({ ctx, shotType, spImg, ptImg, locImg, speaker, partner, lut, speakZoom, panX, speakBobY, energy, w, h, elapsed }) {
+    // Optional Dutch Angle tilt or POV lens breathing
+    ctx.save();
+    if (shotType === "dutch_angle") {
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(((Math.sin(elapsed * 0.9) * 1.6) + 5.8) * Math.PI / 180);
+      ctx.scale(1.14, 1.14);
+      ctx.translate(-w / 2, -h / 2);
+    }
+
+    // 1) SPLIT-SCREEN PHONE CALL (Two actors in different locations + live call HUD!)
+    if (shotType === "split_phone" && partner) {
+      const half = w / 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, half - 3, h); ctx.clip();
+      if (spImg) drawCover(ctx, spImg, 0, 0, half, h, speakZoom, panX * 0.5, speakBobY);
+      else drawActorPlaceholder(ctx, speaker, 0, 0, half, h, energy, locImg);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(half + 3, 0, half, h); ctx.clip();
+      ctx.filter = `${lut?.filter || ""} brightness(0.82) contrast(1.08)`;
+      if (ptImg) drawCover(ctx, ptImg, half, 0, half, h, 1.04, -panX * 0.4, 0);
+      else drawActorPlaceholder(ctx, partner, half, 0, half, h, 0.08, null);
+      ctx.restore();
+
+      // Divider & Live Phone Call HUD pill
+      ctx.fillStyle = "#10B981";
+      ctx.fillRect(half - 3, 0, 6, h);
+      const pillW = Math.min(250, w * 0.42);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.86)";
+      ctx.fillRect(half - pillW / 2, h * 0.085, pillW, 34);
+      ctx.strokeStyle = "#10B981";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(half - pillW / 2, h * 0.085, pillW, 34);
+      ctx.fillStyle = "#34D399";
+      ctx.font = `800 ${Math.round(h * 0.028)}px Cairo, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText(`📞 مكالمة جارية · 00:0${Math.min(9, Math.floor(elapsed) + 1)}`, half, h * 0.085 + 23);
+    }
+    // 2) TWO-SHOT (Both actors facing off in one frame!)
+    else if (shotType === "two_shot" && partner) {
+      const half = w / 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, half - 2, h); ctx.clip();
+      if (spImg) drawCover(ctx, spImg, 0, 0, half, h, speakZoom, panX * 0.5, speakBobY);
+      else drawActorPlaceholder(ctx, speaker, 0, 0, half, h, energy, locImg);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(half + 2, 0, half, h); ctx.clip();
+      ctx.filter = `${lut?.filter || ""} brightness(0.75)`;
+      if (ptImg) drawCover(ctx, ptImg, half, 0, half, h, 1.03, -panX * 0.4, 0);
+      else drawActorPlaceholder(ctx, partner, half, 0, half, h, 0.04, locImg);
+      ctx.restore();
+
+      ctx.fillStyle = "#F59E0B";
+      ctx.fillRect(half - 2, 0, 4, h);
+    }
+    // 3) OVER-THE-SHOULDER (OTS: Foreground dark blurred listening shoulder + main speaker!)
+    else if (shotType === "ots") {
+      if (locImg) {
+        ctx.save();
+        ctx.filter = `${lut?.filter || ""} blur(3px) brightness(0.72)`;
+        drawCover(ctx, locImg, 0, 0, w, h, 1.08, -panX * 0.5, 0);
+        ctx.restore();
+      }
+      if (spImg) drawCover(ctx, spImg, 0, 0, w * 0.84, h, speakZoom, panX, speakBobY);
+      else drawActorPlaceholder(ctx, speaker, 0, 0, w * 0.82, h, energy, locImg);
+
+      // Foreground blurred shoulder silhouette on right edge
+      ctx.save();
+      ctx.fillStyle = "rgba(4, 7, 16, 0.86)";
+      ctx.beginPath();
+      ctx.ellipse(w * 0.94, h * 0.95, w * 0.22, h * 0.52, -0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w * 0.92, h * 0.48, Math.min(w, h) * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // 4) ESTABLISHING WIDE (Shows locked Location prominently with actor inset card or full wide shot!)
+    else if (shotType === "establishing_wide" && locImg) {
+      drawCover(ctx, locImg, 0, 0, w, h, 1.02 + Math.min(0.12, elapsed * 0.025), panX, panY);
+      if (spImg) {
+        // Framed live speaker portrait inset over the establishing wide location!
+        const pw = Math.round(w * 0.34);
+        const ph = Math.round(h * 0.46);
+        const px = Math.round(w * 0.06);
+        const py = Math.round(h * 0.14);
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.7)";
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.rect(px, py, pw, ph);
+        ctx.clip();
+        drawCover(ctx, spImg, px, py, pw, ph, speakZoom, 0, speakBobY * 0.6);
+        ctx.restore();
+        ctx.strokeStyle = "#F59E0B";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(px, py, pw, ph);
+      }
+    }
+    // 5) DEFAULT CLOSE-UP / POV / FLASHBACK
+    else {
+      if (locImg && !spImg) {
+        drawCover(ctx, locImg, 0, 0, w, h, speakZoom, panX, speakBobY);
+      } else if (spImg) {
+        drawCover(ctx, spImg, 0, 0, w, h, speakZoom, panX, speakBobY);
+      } else {
+        drawActorPlaceholder(ctx, speaker, 0, 0, w, h, energy, locImg);
+      }
+    }
+    ctx.restore();
+
+    // POV or Flashback Lens Vignette Overlays
+    if (shotType === "pov" || shotType === "flashback") {
+      const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.66);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, shotType === "flashback" ? "rgba(251, 191, 36, 0.32)" : "rgba(0, 0, 0, 0.72)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+
   /* =========================================================================
-   * PLAY FULL EPISODE OR SINGLE SCENE ON CANVAS (+ OPTIONAL VIDEO RECORDING!)
+   * 1) PLAY FULL EPISODE OR SINGLE SCENE (+ DIRECT VIDEO EXPORT!)
    * ========================================================================= */
   async function playEpisode({ canvas, project, scenesToPlay, onStatus, recordVideo = false }) {
     stopPlayback();
@@ -237,54 +472,42 @@
     const ctx = canvas.getContext("2d");
     initParticles(w, h);
 
-    // Optional MediaRecorder for direct video export!
-    let recorder = null;
-    const chunks = [];
-    if (recordVideo && typeof MediaRecorder !== "undefined" && canvas.captureStream) {
-      try {
-        const videoStream = canvas.captureStream(25);
-        const audioStream = window.KEMET_AUDIO?.getOutputStream();
-        const combined = new MediaStream([
-          ...videoStream.getVideoTracks(),
-          ...(audioStream ? audioStream.getAudioTracks() : []),
-        ]);
-        const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-          ? "video/webm;codecs=vp9,opus"
-          : MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : "";
-        recorder = mime ? new MediaRecorder(combined, { mimeType: mime }) : new MediaRecorder(combined);
-        recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
-        recorder.start(300);
-      } catch (_) { recorder = null; }
-    }
+    const { recorder, chunks } = startRecorderIfRequested(canvas, recordVideo);
 
-    const showTitleCard = async (heading, sub, durMs = 2200) => {
+    const showTitleCard = async (heading, sub, durMs = 2100, bgImg = null) => {
       const start = performance.now();
       return new Promise((resolve) => {
         const loop = () => {
           if (!playing) { resolve(); return; }
           const elapsed = performance.now() - start;
-          const alpha = Math.min(1, elapsed / 450);
+          const alpha = Math.min(1, elapsed / 420);
           ctx.fillStyle = "#060913";
           ctx.fillRect(0, 0, w, h);
+          if (bgImg) {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            drawCover(ctx, bgImg, 0, 0, w, h, 1.05 + elapsed * 0.00003, 0, 0);
+            ctx.restore();
+          }
           const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.55);
-          g.addColorStop(0, "rgba(245, 158, 11, 0.22)");
-          g.addColorStop(1, "rgba(6, 9, 19, 0)");
+          g.addColorStop(0, "rgba(245, 158, 11, 0.24)");
+          g.addColorStop(1, "rgba(6, 9, 19, 0.7)");
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, w, h);
           ctx.save();
           ctx.globalAlpha = alpha;
           ctx.textAlign = "center";
           ctx.fillStyle = "#F59E0B";
-          ctx.font = `900 ${Math.round(h * 0.085)}px Cairo, sans-serif`;
-          ctx.fillText(heading, w / 2, h * 0.45);
+          ctx.font = `900 ${Math.round(h * 0.082)}px Cairo, sans-serif`;
+          ctx.fillText(heading, w / 2, h * 0.44);
           ctx.fillStyle = "#E2E8F0";
-          ctx.font = `700 ${Math.round(h * 0.042)}px Cairo, sans-serif`;
-          ctx.fillText(sub, w / 2, h * 0.56);
+          ctx.font = `700 ${Math.round(h * 0.040)}px Cairo, sans-serif`;
+          ctx.fillText(sub, w / 2, h * 0.55);
           ctx.fillStyle = "#94A3B8";
-          ctx.font = `700 ${Math.round(h * 0.028)}px Cairo, sans-serif`;
-          ctx.fillText("🏺 إنتاج استوديو كميت للسينما بالذكاء الصناعي (KEMET Cinema AI)", w / 2, h * 0.72);
+          ctx.font = `700 ${Math.round(h * 0.026)}px Cairo, sans-serif`;
+          ctx.fillText(`🏺 استوديو كميت سينما AI · الموسم ${project.seasonNumber || 1}`, w / 2, h * 0.72);
           ctx.restore();
-          drawLetterbox(ctx, w, h, project.seriesTitle);
+          drawLetterbox(ctx, w, h, project.seriesTitle, `S0${project.seasonNumber || 1}·E0${project.episodeNumber || 1}`);
           if (elapsed >= durMs) { resolve(); return; }
           rafId = requestAnimationFrame(loop);
         };
@@ -292,23 +515,41 @@
       });
     };
 
-    // 1. Intro Title Card
+    const mainLoc = (project.locations || []).find((l) => l.locked) || (project.locations || [])[0];
+    const mainLocImg = await loadImageCached(mainLoc?.photo || "");
+
+    // Intro Title Card
     onStatus?.("🎬 عرض تتر البداية...");
     window.KEMET_AUDIO?.playSfx("dramatic_boom");
-    await showTitleCard(project.seriesTitle || "مسلسل كميت", project.episodeTitle || "الحلقة الأولى", 2300);
+    await showTitleCard(
+      project.seriesTitle || "مسلسل كميت",
+      `الموسم ${project.seasonNumber || 1} · ${project.episodeTitle || "الحلقة الأولى"}`,
+      2200,
+      mainLocImg
+    );
 
-    // 2. Render Every Scene & Alternating Dialogue Line
     const chars = project.characters || [];
     const luts = window.KEMET_CATALOG?.COLOR_LUTS || [];
 
     for (let si = 0; si < scenesToPlay.length; si++) {
       if (!playing) break;
       const sc = scenesToPlay[si];
-      const lut = luts.find((x) => x.id === (sc.colorLut || project.colorLut)) || luts[0];
+      const locObj = getSceneLocationObj(project, sc);
+      const locImg = await loadImageCached(sc.sceneImage || locObj?.photo || "");
+
       window.KEMET_AUDIO?.startMusicMood(sc.musicMood || project.musicMood || "drama_tense");
       if (sc.sfxCue && sc.sfxCue !== "none") window.KEMET_AUDIO?.playSfx(sc.sfxCue);
 
-      const bgImg = await loadImageCached(sc.sceneImage || "");
+      // Brief 1.6s Wide Establishing Location Shot whenever a locked Location image exists!
+      if (locImg && (sc.shotType === "establishing_wide" || si === 0 || sc.locationId)) {
+        await showTitleCard(
+          `📍 ${sc.location || locObj?.nameAr || "لوكيشن التصوير"}`,
+          `${sc.timeOfDay || locObj?.timeAr || "ليلاً"} · ${sc.title || ""}`,
+          1500,
+          locImg
+        );
+      }
+
       const dialogue = Array.isArray(sc.dialogue) && sc.dialogue.length
         ? sc.dialogue
         : [{ charId: chars[0]?.id || "", lineAr: sc.title || "مشهد سينمائي صامت", emotion: "" }];
@@ -319,14 +560,29 @@
         const speaker = chars.find((c) => c.id === ln.charId) || chars[0];
         const partner = chars.find((c) => c.id !== speaker?.id) || null;
 
-        // Pick scene-specific wardrobe photo if generated for this character in this scene!
+        // 3 VFX Modes: manual | auto_ai | pre_prompt
+        const vfxMode = sc.vfxMode || "manual";
+        const autoCue = vfxMode === "auto_ai" && window.KEMET_CATALOG?.detectAutoVfxFromDialogue
+          ? window.KEMET_CATALOG.detectAutoVfxFromDialogue(`${ln.lineAr || ""} ${sc.location || ""}`)
+          : {};
+
+        const activeLutId = autoCue.colorLut || sc.colorLut || project.colorLut;
+        const lut = luts.find((x) => x.id === activeLutId) || luts[0];
+        const activeVfx = autoCue.weatherVfx || sc.weatherVfx || "none";
+        const activeLight = autoCue.dynamicLight || sc.dynamicLight || "none";
+        const activeShot = autoCue.shotType || sc.shotType || "close_up";
+        const activeAcoustic = autoCue.acousticEnv || ln.acousticEnv || "normal";
+        if (autoCue.sfxCue && autoCue.sfxCue !== "none") window.KEMET_AUDIO?.playSfx(autoCue.sfxCue);
+
         const spWardrobeImgUrl = sc.wardrobeImages?.[speaker?.id] || speaker?.photo || "";
         const ptWardrobeImgUrl = partner ? (sc.wardrobeImages?.[partner.id] || partner.photo || "") : "";
         const spImg = await loadImageCached(spWardrobeImgUrl);
         const ptImg = await loadImageCached(ptWardrobeImgUrl);
         const outfitLabel = sc.outfitOverrides?.[speaker?.id] || speaker?.defaultOutfit || "";
+        const accLabel = sc.accessoryOverrides?.[speaker?.id] || "";
+        const badgeOutfit = accLabel ? `${outfitLabel} + ${accLabel}` : outfitLabel;
 
-        onStatus?.(`🎥 ${sc.title} · يتحدث الآن: ${speaker?.name || "الممثل"} (${di + 1}/${dialogue.length})`);
+        onStatus?.(`🎥 ${sc.title} · ${speaker?.name || "الممثل"} (${di + 1}/${dialogue.length}) [${vfxMode === "auto_ai" ? "AI VFX تلقائي" : vfxMode === "pre_prompt" ? "برومبت مسبق" : "يدوي"}]`);
 
         let lineActive = true;
         let tick = 0;
@@ -343,7 +599,6 @@
           ctx.fillStyle = "#0B1120";
           ctx.fillRect(0, 0, w, h);
 
-          // Camera motion calculation
           const cam = sc.cameraMove || "slow_zoom_in";
           let zoom = 1.04 + Math.min(0.14, elapsed * 0.025);
           let panX = 0;
@@ -352,99 +607,294 @@
           else if (cam === "pan_left") panX = -Math.min(40, elapsed * 10);
           else if (cam === "pan_right") panX = Math.min(40, elapsed * 10);
           else if (cam === "dolly_dramatic") zoom = 1.02 + Math.min(0.22, elapsed * 0.05);
-          else if (cam === "handheld_action" || sc.weatherVfx === "action_shake") {
+          else if (cam === "handheld_action" || activeVfx === "action_shake") {
             panX = Math.sin(tick * 0.7) * 5;
             panY = Math.cos(tick * 0.9) * 4;
           }
 
-          // Speaking breathing + head nod micro-motion synced to voice amplitude!
           const speakZoom = zoom + energy * 0.022;
           const speakBobY = panY - energy * 5.5;
 
-          if (sc.shotType === "two_shot" && partner) {
-            // Two-Shot: Both characters in frame talking & reacting to each other!
-            const half = w / 2;
-            ctx.save();
-            ctx.beginPath(); ctx.rect(0, 0, half - 2, h); ctx.clip();
-            if (spImg) drawCover(ctx, spImg, 0, 0, half, h, speakZoom, panX, speakBobY);
-            else drawActorPlaceholder(ctx, speaker, 0, 0, half, h, energy);
-            ctx.restore();
-
-            ctx.save();
-            ctx.beginPath(); ctx.rect(half + 2, 0, half, h); ctx.clip();
-            ctx.filter = `${lut?.filter || ""} brightness(0.76)`;
-            if (ptImg) drawCover(ctx, ptImg, half, 0, half, h, 1.03, -panX * 0.5, 0);
-            else drawActorPlaceholder(ctx, partner, half, 0, half, h, 0.05);
-            ctx.restore();
-
-            // Golden cinematic split divider
-            ctx.fillStyle = "#F59E0B";
-            ctx.fillRect(half - 2, 0, 4, h);
-          } else {
-            // Single Shot / Close-Up Reverse-Shot on active speaker!
-            if (spImg) {
-              drawCover(ctx, spImg, 0, 0, w, h, speakZoom, panX, speakBobY);
-            } else if (bgImg) {
-              drawCover(ctx, bgImg, 0, 0, w, h, speakZoom, panX, speakBobY);
-            } else {
-              drawActorPlaceholder(ctx, speaker, 0, 0, w, h, energy);
-            }
-          }
+          drawActorComposite({
+            ctx, shotType: activeShot, spImg, ptImg, locImg, speaker, partner,
+            lut, speakZoom, panX, speakBobY, energy, w, h, elapsed,
+          });
           ctx.restore();
 
-          // LUT Color Grade Tints
           if (lut?.tint) { ctx.fillStyle = lut.tint; ctx.fillRect(0, 0, w, h); }
           if (lut?.warm) { ctx.fillStyle = lut.warm; ctx.fillRect(0, 0, w, h); }
 
-          // Live Particle VFX
-          drawVfx(ctx, sc.weatherVfx, w, h, tick);
-
-          // Cinema Letterbox + Captions
-          drawLetterbox(ctx, w, h, `${sc.title} · ${sc.location || ""}`);
-          drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, outfitLabel, w, h, energy);
+          drawDynamicLight(ctx, activeLight, w, h, tick);
+          drawVfx(ctx, activeVfx, w, h, tick);
+          drawLetterbox(ctx, w, h, `${sc.title} · ${sc.location || locObj?.nameAr || ""}`, activeShot.toUpperCase());
+          drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, badgeOutfit, w, h, energy);
 
           rafId = requestAnimationFrame(renderFrame);
         };
 
         rafId = requestAnimationFrame(renderFrame);
-        await window.KEMET_AUDIO?.speakCharacterLine(ln.lineAr, speaker?.voiceId || "M01", ln.acousticEnv || "normal", ln.customAudio || "");
+        await window.KEMET_AUDIO?.speakCharacterLine(ln.lineAr, speaker?.voiceId || "M01", activeAcoustic, ln.customAudio || "");
         lineActive = false;
         if (rafId) cancelAnimationFrame(rafId);
       }
     }
 
-    // 3. Outro Credits Card
     window.KEMET_AUDIO?.stopMusic();
     if (playing) {
       onStatus?.("🎞️ تتر النهاية...");
-      await showTitleCard("النهاية — يتبع في الحلقة القادمة", `بطولة: ${chars.map((c) => c.name).join(" · ")}`, 2000);
+      await showTitleCard("النهاية — يتبع في الحلقة القادمة", `بطولة: ${chars.map((c) => c.name).join(" · ")}`, 1900, mainLocImg);
     }
 
     playing = false;
-
-    // Finalize & Download Video Recording if requested
-    if (recorder && recorder.state !== "inactive") {
-      return await new Promise((resolve) => {
-        recorder.onstop = () => {
-          const blob = new Blob(chunks, { type: "video/webm" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `kemet-episode-${project.episodeNumber || 1}.webm`;
-          a.click();
-          onStatus?.("✅ تم تصدير وحفظ فيديو الحلقة بنجاح على جهازك!");
-          resolve({ exported: true, sizeKb: Math.round(blob.size / 1024) });
-        };
-        recorder.stop();
-      });
+    if (recorder) {
+      return await finalizeRecorder(
+        recorder,
+        chunks,
+        `kemet-s${project.seasonNumber || 1}-ep${project.episodeNumber || 1}.webm`,
+        onStatus
+      );
     }
-
     onStatus?.("✅ انتهى عرض الحلقة بنجاح!");
     return { exported: false };
   }
 
+  /* =========================================================================
+   * 2) AUTO 30s PROMO / TRAILER MAKER (Narrator M16 + Fast Dramatic Cuts!)
+   * ========================================================================= */
+  async function playTrailer({ canvas, project, onStatus, recordVideo = false }) {
+    stopPlayback();
+    playing = true;
+
+    const ratio = project.aspectRatio || "16:9";
+    canvas.width = ratio === "9:16" ? 540 : ratio === "1:1" ? 720 : 960;
+    canvas.height = ratio === "9:16" ? 960 : ratio === "1:1" ? 720 : 540;
+    const w = canvas.width;
+    const h = canvas.height;
+    const ctx = canvas.getContext("2d");
+    initParticles(w, h);
+
+    const { recorder, chunks } = startRecorderIfRequested(canvas, recordVideo);
+    const chars = project.characters || [];
+    const mainLoc = (project.locations || []).find((l) => l.locked) || (project.locations || [])[0];
+    const locImg = await loadImageCached(mainLoc?.photo || "");
+
+    // Collect up to 3 punchiest dialogue beats across scenes
+    const beats = [];
+    (project.scenes || []).forEach((sc) => {
+      if (sc.dialogue && sc.dialogue[0] && beats.length < 3) {
+        beats.push({ sc, ln: sc.dialogue[0] });
+      }
+    });
+
+    window.KEMET_AUDIO?.startMusicMood("action_drums");
+    window.KEMET_AUDIO?.playSfx("dramatic_boom");
+
+    const runBeat = async (img, heading, sub, voiceId, speechText, light = "fire_flicker", vfx = "fire_sparks") => {
+      if (!playing) return;
+      let active = true;
+      let tick = 0;
+      const t0 = performance.now();
+      const loop = () => {
+        if (!playing || !active) return;
+        tick++;
+        const elapsed = (performance.now() - t0) / 1000;
+        const energy = window.KEMET_AUDIO?.getVoiceEnergy() || 0;
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, w, h);
+        if (img) drawCover(ctx, img, 0, 0, w, h, 1.08 + elapsed * 0.06, Math.sin(tick * 0.4) * 3, -energy * 5);
+        else {
+          const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.6);
+          g.addColorStop(0, "rgba(245,158,11,0.35)");
+          g.addColorStop(1, "#020617");
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        }
+        drawDynamicLight(ctx, light, w, h, tick);
+        drawVfx(ctx, vfx, w, h, tick);
+        // Flash cut intro
+        if (tick < 6) {
+          ctx.fillStyle = `rgba(255,255,255,${(6 - tick) / 8})`;
+          ctx.fillRect(0, 0, w, h);
+        }
+        drawLetterbox(ctx, w, h, `🔥 البرومو الرسمي · ${project.seriesTitle}`, "TRAILER 30s");
+        drawSubtitleBar(ctx, heading, sub, "برومو", "", w, h, energy);
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+      await window.KEMET_AUDIO?.speakCharacterLine(speechText, voiceId, "hall", "");
+      active = false;
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+
+    onStatus?.("🔥 جاري تشغيل البرومو التشويقي ٣٠ ثانية بصوت الراوي M16...");
+    await runBeat(
+      locImg,
+      "🎙️ الراوي السينمائي (M16)",
+      `في عمل مصري استثنائي من استوديو كميت… ${project.seriesTitle || "المسلسل"}!`,
+      "M16",
+      `في عمل مصري استثنائي من استوديو كميت، ${project.seriesTitle || "المسلسل"}!`,
+      "golden_sunset",
+      "dust_motes"
+    );
+
+    for (let i = 0; i < beats.length; i++) {
+      if (!playing) break;
+      const { sc, ln } = beats[i];
+      const sp = chars.find((c) => c.id === ln.charId) || chars[0];
+      const spImg = await loadImageCached(sc.wardrobeImages?.[sp?.id] || sp?.photo || "");
+      window.KEMET_AUDIO?.playSfx("dramatic_boom");
+      await runBeat(
+        spImg || locImg,
+        sp?.name || "البطل",
+        ln.lineAr,
+        sp?.voiceId || "M01",
+        ln.lineAr,
+        sc.dynamicLight && sc.dynamicLight !== "none" ? sc.dynamicLight : "fire_flicker",
+        sc.weatherVfx && sc.weatherVfx !== "none" ? sc.weatherVfx : "fire_sparks"
+      );
+    }
+
+    if (playing) {
+      window.KEMET_AUDIO?.playSfx("dramatic_boom");
+      await runBeat(
+        locImg,
+        `🏺 ${project.seriesTitle || "كميت"} — الموسم ${project.seasonNumber || 1}`,
+        project.tagline || "قريبًا… الحق لا يموت أبدًا!",
+        "M16",
+        `قريبًا، ${project.seriesTitle}، الموسم ${project.seasonNumber || 1}. ${project.tagline || ""}`,
+        "golden_sunset",
+        "lens_flare"
+      );
+    }
+
+    window.KEMET_AUDIO?.stopMusic();
+    playing = false;
+    if (recorder) {
+      return await finalizeRecorder(recorder, chunks, `kemet-trailer-${project.seasonNumber || 1}.webm`, onStatus);
+    }
+    onStatus?.("✅ انتهى عرض البرومو التشويقي بنجاح!");
+    return { exported: false };
+  }
+
+  /* =========================================================================
+   * 3) OFFICIAL RAMADAN SERIES HD POSTER STUDIO (16:9 & 9:16 PNG!)
+   * ========================================================================= */
+  async function renderPosterCanvas(canvas, project, ratio = "16:9") {
+    const isVert = ratio === "9:16";
+    canvas.width = isVert ? 720 : 1280;
+    canvas.height = isVert ? 1280 : 720;
+    const w = canvas.width;
+    const h = canvas.height;
+    const ctx = canvas.getContext("2d");
+
+    // 1. Background (Locked Location photo or dramatic golden-obsidian gradient)
+    ctx.fillStyle = "#060913";
+    ctx.fillRect(0, 0, w, h);
+    const mainLoc = (project.locations || []).find((l) => l.locked) || (project.locations || [])[0];
+    const locImg = await loadImageCached(mainLoc?.photo || "");
+    if (locImg) {
+      ctx.save();
+      ctx.filter = "contrast(1.18) saturate(1.15) brightness(0.68)";
+      drawCover(ctx, locImg, 0, 0, w, h, 1.06, 0, 0);
+      ctx.restore();
+    } else {
+      const bg = ctx.createRadialGradient(w / 2, h * 0.35, 30, w / 2, h / 2, Math.max(w, h) * 0.72);
+      bg.addColorStop(0, "#3B1F0A");
+      bg.addColorStop(0.55, "#0F172A");
+      bg.addColorStop(1, "#020617");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 2. Ensemble Cast Portraits (up to 4 actors arranged in Ramadan Poster pyramid!)
+    const cast = (project.characters || []).slice(0, 4);
+    const imgs = await Promise.all(cast.map((c) => loadImageCached(c.photo || "")));
+    const slots = isVert
+      ? [
+          { x: w * 0.14, y: h * 0.12, pw: w * 0.72, ph: h * 0.44, z: 3 },
+          { x: w * 0.04, y: h * 0.28, pw: w * 0.42, ph: h * 0.28, z: 2 },
+          { x: w * 0.54, y: h * 0.28, pw: w * 0.42, ph: h * 0.28, z: 2 },
+          { x: w * 0.29, y: h * 0.04, pw: w * 0.42, ph: h * 0.22, z: 1 },
+        ]
+      : [
+          { x: w * 0.31, y: h * 0.08, pw: w * 0.38, ph: h * 0.66, z: 3 },
+          { x: w * 0.06, y: h * 0.16, pw: w * 0.28, ph: h * 0.54, z: 2 },
+          { x: w * 0.66, y: h * 0.16, pw: w * 0.28, ph: h * 0.54, z: 2 },
+          { x: w * 0.78, y: h * 0.06, pw: w * 0.18, ph: h * 0.36, z: 1 },
+        ];
+
+    // Draw back-to-front so hero is front & center!
+    const drawOrder = cast.map((_, i) => i).sort((a, b) => (slots[a]?.z || 1) - (slots[b]?.z || 1));
+    for (const idx of drawOrder) {
+      const ch = cast[idx];
+      const im = imgs[idx];
+      const sl = slots[idx];
+      if (!sl) continue;
+      ctx.save();
+      ctx.beginPath();
+      const rad = 18;
+      ctx.moveTo(sl.x + rad, sl.y);
+      ctx.lineTo(sl.x + sl.pw - rad, sl.y);
+      ctx.quadraticCurveTo(sl.x + sl.pw, sl.y, sl.x + sl.pw, sl.y + rad);
+      ctx.lineTo(sl.x + sl.pw, sl.y + sl.ph - rad);
+      ctx.quadraticCurveTo(sl.x + sl.pw, sl.y + sl.ph, sl.x + sl.pw - rad, sl.y + sl.ph);
+      ctx.lineTo(sl.x + rad, sl.y + sl.ph);
+      ctx.quadraticCurveTo(sl.x, sl.y + sl.ph, sl.x, sl.y + sl.ph - rad);
+      ctx.lineTo(sl.x, sl.y + rad);
+      ctx.quadraticCurveTo(sl.x, sl.y, sl.x + rad, sl.y);
+      ctx.closePath();
+      ctx.clip();
+      if (im) drawCover(ctx, im, sl.x, sl.y, sl.pw, sl.ph, 1.04, 0, 0);
+      else drawActorPlaceholder(ctx, ch, sl.x, sl.y, sl.pw, sl.ph, 0.2, null);
+      ctx.restore();
+
+      ctx.strokeStyle = idx === 0 ? "#F59E0B" : "rgba(245, 158, 11, 0.45)";
+      ctx.lineWidth = idx === 0 ? 4 : 2;
+      ctx.stroke();
+    }
+
+    // 3. Dramatic Lower Gradient Fade for Cinema Typography
+    const fg = ctx.createLinearGradient(0, h * 0.45, 0, h);
+    fg.addColorStop(0, "rgba(6, 9, 19, 0)");
+    fg.addColorStop(0.55, "rgba(6, 9, 19, 0.82)");
+    fg.addColorStop(1, "rgba(6, 9, 19, 0.98)");
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, 0, w, h);
+
+    // 4. Top Brand Badge
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#F59E0B";
+    ctx.font = `900 ${Math.round(h * 0.028)}px Cairo, sans-serif`;
+    ctx.fillText(`🏺 KEMET ORIGINAL · الموسم ${project.seasonNumber || 1} · ${project.genre || "دراما مصرية"}`, w / 2, h * 0.06);
+
+    // 5. Series Title (Golden Glow)
+    ctx.save();
+    ctx.shadowColor = "rgba(245, 158, 11, 0.65)";
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = "#FDE68A";
+    ctx.font = `900 ${Math.round(h * (isVert ? 0.072 : 0.098))}px Cairo, sans-serif`;
+    ctx.fillText(project.seriesTitle || "مسلسل كميت", w / 2, h * (isVert ? 0.78 : 0.79));
+    ctx.restore();
+
+    // 6. Tagline & Cast Billing
+    ctx.fillStyle = "#E2E8F0";
+    ctx.font = `700 ${Math.round(h * (isVert ? 0.028 : 0.036))}px Cairo, sans-serif`;
+    ctx.fillText(project.tagline || "إنتاج استوديو كميت للسينما بالذكاء الصناعي", w / 2, h * (isVert ? 0.85 : 0.87));
+
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = `700 ${Math.round(h * (isVert ? 0.022 : 0.026))}px Cairo, sans-serif`;
+    const billing = cast.map((c) => c.name).join("  ★  ");
+    ctx.fillText(`بطولة: ${billing || "نجوم كميت"}`, w / 2, h * (isVert ? 0.915 : 0.935));
+
+    // Gold Cinema Border Frame
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+  }
+
   window.KEMET_ENGINE = {
     playEpisode,
+    playTrailer,
+    renderPosterCanvas,
     stopPlayback,
     isPlaying: () => playing,
   };

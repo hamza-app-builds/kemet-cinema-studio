@@ -43,8 +43,8 @@ cat > "$WORK/AndroidManifest.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hamza.kemet.cinema"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="2.0.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
 
@@ -177,8 +177,11 @@ public class MainActivity extends Activity {
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
-                if (url.startsWith("blob:")) {
-                    String js = "fetch('" + url + "').then(r=>r.blob()).then(b=>{const fr=new FileReader();fr.onload=()=>{KemetNative.saveBase64(fr.result, '" + (mime.contains("video") ? "kemet-episode.webm" : "kemet-project.json") + "');};fr.readAsDataURL(b);});";
+                if (url.startsWith("data:image/png")) {
+                    new NativeBridge().saveBase64(url, "kemet-poster.png");
+                } else if (url.startsWith("blob:")) {
+                    String fname = mime.contains("video") ? "kemet-episode.webm" : "kemet-project.json";
+                    String js = "fetch('" + url + "').then(r=>r.blob()).then(b=>{const fr=new FileReader();fr.onload=()=>{KemetNative.saveBase64(fr.result, '" + fname + "');};fr.readAsDataURL(b);});";
                     webView.evaluateJavascript(js, null);
                 } else if (url.startsWith("http://") || url.startsWith("https://")) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}

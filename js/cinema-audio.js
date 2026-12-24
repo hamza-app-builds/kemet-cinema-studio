@@ -1,6 +1,6 @@
 /* =========================================================================
- * 🔊 محرك الصوت المصري الـ ٢٤ والمؤثرات الصوتية الأوفلاين — js/cinema-audio.js
- * - 24 Distinct Egyptian Voices (M01–M12 Male + F01–F12 Female) via /api/tts + WebAudio Sculptor DSP
+ * 🔊 محرك الصوت المصري الـ ٤٠ والمؤثرات الصوتية الأوفلاين — js/cinema-audio.js
+ * - 40 Distinct Egyptian Voices (M01–M20 Male + F01–F20 Female) via /api/tts + WebAudio Sculptor DSP
  * - 5 Acoustic Environments (Studio · Phone · Hall · Flashback · Whisper)
  * - 18 Built-in Offline Foley SFX + 8 Dynamic Procedural Egyptian Music Moods
  * - Real-time Audio Volume Envelope (0..1) driving Live Actor Lip-Sync on Canvas!

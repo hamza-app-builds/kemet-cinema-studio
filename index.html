@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>كميت — KEMET Cinema AI | استوديو إنتاج المسلسلات المصرية بالذكاء الصناعي</title>
-  <meta name="description" content="استوديو كميت للسينما بالذكاء الصناعي: توليد المسلسلات المصرية من برومبت واحد، تثبيت صور وملامح الشخصيات، تغيير الملابس من مشهد لآخر بـ FLUX.2، ٢٤ صوت مصري مرقّمين، مؤثرات وإخراج وتصدير فيديو أونلاين وأوفلاين." />
+  <title>كميت — KEMET Cinema AI v2.0 PRO | استوديو إنتاج المسلسلات المصرية بالذكاء الصناعي</title>
+  <meta name="description" content="استوديو كميت للسينما بالذكاء الصناعي v2.0 PRO: إنتاج مسلسلات وأجزاء كاملة من برومبت واحد، ٤٠ صوت مصري مرقّم، ٣٨٤٠+ لوكيشن قابل للتثبيت، ٥٠ طقم ملابس و٣٥ إكسسوار بتثبيت الوجه FLUX.2، ٨ كادرات سينمائية، برومو ٣٠ ثانية وبوستر HD أونلاين وأوفلاين." />
   <meta name="theme-color" content="#0B1120" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261224c1" />
+  <link rel="stylesheet" href="styles.css?v=20261224c2" />
 </head>
 <body>
   <header class="topbar">
@@ -20,31 +20,32 @@
       <div class="brand">
         <img src="icons/icon.svg" alt="كميت" width="40" height="40" class="brand-logo" />
         <div>
-          <div class="brand-title">كميت <span class="gold">KEMET CINEMA AI</span></div>
-          <div class="brand-sub">استوديو المسلسلات المصرية بالذكاء الصناعي · أونلاين + أوفلاين</div>
+          <div class="brand-title">كميت <span class="gold">KEMET CINEMA AI</span> <span class="badge badge-gold">v2.0 PRO</span></div>
+          <div class="brand-sub">استوديو إنتاج المسلسلات المصرية بالذكاء الصناعي · أونلاين + أوفلاين</div>
         </div>
       </div>
       <div class="topbar-actions">
         <span class="pill" id="netBadge">🌐 جاهز</span>
-        <button type="button" class="btn btn-outline btn-sm" id="exportProjBtn" title="حفظ ملف المسلسل على الميموري كارد">💾 حفظ مشروع</button>
-        <label class="btn btn-outline btn-sm" style="cursor:pointer" title="فتح ملف مسلسل محفوظ">
+        <button type="button" class="btn btn-outline btn-sm" id="exportProjBtn" title="حفظ ملف المسلسل على الميموري كارد">💾 حفظ</button>
+        <label class="btn btn-outline btn-sm" style="cursor:pointer" title="فتح ملف مسلسل أو برومبت محفوظ">
           📂 فتح
           <input type="file" id="importProjInp" accept=".json" hidden />
         </label>
-        <a class="btn btn-gold btn-sm" href="downloads/kemet-cinema-ai.apk" download="Kemet-Cinema-AI.apk">📱 APK</a>
+        <a class="btn btn-gold btn-sm" href="downloads/kemet-cinema-ai.apk" download="Kemet-Cinema-AI-v2.apk">📱 APK</a>
       </div>
     </div>
   </header>
 
   <nav class="studio-tabs-bar" aria-label="أقسام الاستوديو">
     <div class="container studio-tabs" id="studioTabs">
-      <button type="button" class="stab active" data-tab="autopilot">⚡ المخرج الآلي (برومبت ← مسلسل)</button>
-      <button type="button" class="stab" data-tab="cast">👥 الأبطال والـ ٢٤ صوت</button>
-      <button type="button" class="stab" data-tab="wardrobe">👗 تغيير الملابس (FLUX.2)</button>
-      <button type="button" class="stab" data-tab="scenes">📝 المشاهد والحوار</button>
-      <button type="button" class="stab" data-tab="director">🎬 الإخراج والتصدير</button>
-      <button type="button" class="stab" data-tab="prompts">✨ مولّد البرومبت</button>
-      <button type="button" class="stab" data-tab="cloudgpu">☁️ GPU مجاني ومواقع التوليد</button>
+      <button type="button" class="stab active" data-tab="autopilot">⚡ المخرج الآلي والأجزاء</button>
+      <button type="button" class="stab" data-tab="cast">👥 الأبطال (٤٠ صوت)</button>
+      <button type="button" class="stab" data-tab="locations">📍 اللوكيشنات (٣٨٤٠+)</button>
+      <button type="button" class="stab" data-tab="wardrobe">👗 الملابس والإكسسوارات</button>
+      <button type="button" class="stab" data-tab="scenes">📝 المشاهد والمؤثرات</button>
+      <button type="button" class="stab" data-tab="director">🎬 الإخراج والبوستر والبرومو</button>
+      <button type="button" class="stab" data-tab="prompts">✨ البرومبت الماستر</button>
+      <button type="button" class="stab" data-tab="cloudgpu">☁️ GPU مجاني</button>
     </div>
   </nav>
 
@@ -52,9 +53,9 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="js/cinema-catalog.js?v=20261224c1" defer></script>
-  <script src="js/cinema-audio.js?v=20261224c1" defer></script>
-  <script src="js/cinema-engine.js?v=20261224c1" defer></script>
-  <script src="js/app.js?v=20261224c1" defer></script>
+  <script src="js/cinema-catalog.js?v=20261224c2" defer></script>
+  <script src="js/cinema-audio.js?v=20261224c2" defer></script>
+  <script src="js/cinema-engine.js?v=20261224c2" defer></script>
+  <script src="js/app.js?v=20261224c2" defer></script>
 </body>
 </html>
