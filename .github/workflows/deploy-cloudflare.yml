@@ -1,0 +1,50 @@
+name: Deploy Kemet Cinema AI to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Cloudflare secrets
+        id: check_secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Repository Secrets to auto-deploy to Cloudflare Pages."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare static output directory
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: |
+          mkdir -p _site
+          shopt -s dotglob
+          for item in *; do
+            case "$item" in
+              .git|.github|.gitignore|README.md|_site|functions|tools|android-app) continue ;;
+              *) cp -a "$item" _site/ ;;
+            esac
+          done
+
+      - name: Deploy to Cloudflare Pages (kemet-cinema-studio)
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site --project-name=kemet-cinema-studio --branch=main

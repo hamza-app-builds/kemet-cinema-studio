@@ -1,0 +1,36 @@
+const CACHE = "kemet-cinema-v20261224c1";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css?v=20261224c1",
+  "./js/cinema-catalog.js?v=20261224c1",
+  "./js/cinema-audio.js?v=20261224c1",
+  "./js/cinema-engine.js?v=20261224c1",
+  "./js/app.js?v=20261224c1",
+  "./manifest.webmanifest",
+  "./icons/icon.svg"
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.pathname.includes("/api/") || url.pathname.includes("/downloads/") || url.origin !== location.origin) return;
+  e.respondWith(
+    caches.open(CACHE).then((c) =>
+      fetch(e.request)
+        .then((res) => { if (res && res.ok) c.put(e.request, res.clone()); return res; })
+        .catch(() => c.match(e.request).then((hit) => hit || c.match("./index.html")))
+    )
+  );
+});
