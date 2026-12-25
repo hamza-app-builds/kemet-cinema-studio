@@ -175,13 +175,13 @@ function secMsGecV2(unixTs) {
  * x4, retest later): genuinely
  * Egyptian, natural, free, no key. This is the fallback BEFORE the robotic
  * Google Translate MP3 when Gemini TTS is down (Ahmed: voice robotic). */
-async function edgeTts(text, voiceName, ratePct = 0) {
+async function edgeTts(text, voiceName, ratePct = 0, pitchHz = 0) {
   const TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
   const gec = secMsGecV2(Math.floor(Date.now() / 1000));
   const connId = crypto.randomUUID().replace(/-/g, "");
   const url = `https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TOKEN}&Sec-MS-GEC=${gec}&Sec-MS-GEC-Version=2-143.0.3650.75&ConnectionId=${connId}`;
   const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ar-EG'><voice name='${voiceName}'><prosody pitch='+0Hz' rate='${ratePct >= 0 ? "+" : ""}${ratePct}%' volume='+0%'>${esc}</prosody></voice></speak>`;
+  const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ar-EG'><voice name='${voiceName}'><prosody pitch='${pitchHz >= 0 ? "+" : ""}${pitchHz}Hz' rate='${ratePct >= 0 ? "+" : ""}${ratePct}%' volume='+0%'>${esc}</prosody></voice></speak>`;
   const resp = await fetch(url, { headers: { Upgrade: "websocket", Pragma: "no-cache", "Cache-Control": "no-cache", "Accept-Language": "en-US,en;q=0.9", Cookie: "muid=" + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase() + ";", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0", Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold" } });
   const ws = resp.webSocket;
   if (!ws) throw new Error("edge ws upgrade failed " + resp.status);
@@ -189,7 +189,7 @@ async function edgeTts(text, voiceName, ratePct = 0) {
   const chunks = [];
   return await new Promise((resolve, reject) => {
     let lastFrame = "";
-    const timer = setTimeout(() => { try { ws.close(); } catch (_) {} reject(new Error("edge timeout last=" + lastFrame.slice(0, 160) + " chunks=" + chunks.length)); }, 12000);
+    const timer = setTimeout(() => { try { ws.close(); } catch (_) {} reject(new Error("edge timeout last=" + lastFrame.slice(0, 160) + " chunks=" + chunks.length)); }, 7000);
     ws.addEventListener("message", async (ev) => {
       if (typeof ev.data === "string") {
         lastFrame = ev.data;
@@ -343,35 +343,64 @@ export default {
         // returned near-identical frames with drifting faces. Fix: inject
         // each character DNA verbatim into EVERY slide, strip c1/c2
         // placeholders, and force a different shot composition per slide.
-        const dna = chars.slice(0,3).map(c=>String(c.visual_dna_en||c.wardrobe||"").trim()).filter(Boolean).join(" AND ");
-        const loc = String(p.locations?.[0]?.description_en||"").trim();
-        const SHOTS = [
-          "extreme close-up on the lead character face, shallow depth of field, eyes filling the frame",
-          "wide establishing shot, characters small inside the full location, deep focus",
-          "over-the-shoulder two-shot from behind one character toward the other",
-          "low-angle medium shot looking up, dramatic ceiling and doorway framing",
-          "profile two-shot, both faces in side profile facing each other, rim light",
-          "insert close-up of hands and the key motif object, faces out of frame",
-          "high-angle shot looking down into the room, characters below",
-          "medium tracking shot from the side, characters mid-motion walking",
-          "close-up through a doorway frame-within-frame, character in the opening",
-          "silhouette shot against the window light, faces half in shadow",
+        // c25 (2026-12-25): frontend truncates imagePromptEn to 260 chars and
+        // joined DNA to 140, so the c24 mega-prompt lost the ACTION (it sat
+        // after shot+DNA+location) and every FLUX frame looked the same.
+        // Fix: SHORT prompt, action FIRST, compact wardrobe signature only;
+        // compact each DNA so both characters fit the frontend 140 cap.
+        const compactDna=(c)=>{ let d=String(c.visual_dna_en||c.wardrobe||"").replace(/[\u0600-\u06FF]+/g,"").replace(/\s+/g," ").trim();
+          const parts=d.split(",").map(x=>x.trim()).filter(Boolean);
+          const keep=parts.filter(x=>/age|years|hair|wearing|shirt|dress|sweater|jeans|pants|galabeya|accessory|locket|wristband|skin/i.test(x));
+          return (keep.length?keep:parts).join(", ").slice(0,68); };
+        chars.forEach(c=>{ c.visual_dna_en=compactDna(c); });
+        const sig=chars.slice(0,2).map(c=>String(c.wardrobe||c.visual_dna_en||"").replace(/[\u0600-\u06FF]+/g,"").slice(0,55)).filter(Boolean).join(" + ");
+        const locShort=String(p.locations?.[0]?.description_en||"").replace(/[\u0600-\u06FF]+/g,"").slice(0,60);
+        const lightCount={}; slides.forEach(x=>{ if(x.light) lightCount[x.light]=(lightCount[x.light]||0)+1; });
+        let lockedLight=Object.entries(lightCount).sort((a,b)=>b[1]-a[1])[0]?.[0]||"dawn_gold";
+        if(/فجر|dawn/i.test(prompt)) lockedLight="dawn_gold";
+        if(/بالليل|ليلاً|في الليل|night|ظلام/i.test(prompt)) lockedLight="night_moon";
+        p.lockedLight=lockedLight;
+        const SHOTS=[
+          "extreme close-up face, eyes filling frame",
+          "wide establishing shot, small figures in full location",
+          "over-the-shoulder two-shot",
+          "low-angle medium shot at doorway",
+          "profile two-shot facing each other, rim light",
+          "insert close-up of hands and motif object, no faces",
+          "high-angle shot looking down",
+          "medium tracking shot from side, mid-motion",
+          "frame-within-frame through doorway",
+          "silhouette against window light",
         ];
-        slides.forEach((x,i)=>{ x.lut = lockedLut; x.durationSec = Math.min(10, Math.max(5, Number(x.durationSec)||8));
-          x.seed = baseSeed + i;
-          x.shot = SHOTS[i % SHOTS.length];
-          let ip = String(x.imagePromptEn||"")
-            .replace(/characters?\s+c\d+(?:\s+and\s+c\d+)?/gi, "the characters")
-            .replace(/\bc\d+\b/gi, "the character")
-            .replace(/^photorealistic 35mm Egyptian cinema still,?\s*/i, "");
-          x.imagePromptEn = `photorealistic 35mm Egyptian cinema still, ${x.shot}, ${dna ? "exact same characters every shot: " + dna + ", " : ""}${loc ? "same location: " + loc + ", " : ""}${ip}, locked warm-gold and cold-blue palette, exact same faces hair and wardrobe, do not add headscarf hat or glasses, wide 16:9 composition, no text, no watermark`.slice(0, 1400);
+        slides.forEach((x,i)=>{ x.lut=lockedLut; x.light=lockedLight;
+          x.seed=baseSeed+i*131;
+          x.shot=SHOTS[i%SHOTS.length];
+          let ip=String(x.imagePromptEn||"")
+            .replace(/[\u0600-\u06FF]+/g," ")
+            .replace(/characters?\s+c\d+(?:\s+and\s+c\d+)?/gi,"the characters").replace(/\bc\d+\b/gi,"the character")
+            .replace(/photorealistic 35mm Egyptian cinema still,?/gi,"")
+            .replace(/exact same characters every shot:?/gi,"").replace(/same location:?/gi,"")
+            .replace(/locked warm-gold and cold-blue palette,?/gi,"").replace(/exact same faces hair and wardrobe,?/gi,"")
+            .replace(/do not add headscarf hat or glasses,?/gi,"").replace(/wide 16:9 composition,?/gi,"")
+            .replace(/no text,? no watermark/gi,"").replace(/\s+/g," ").trim();
+          // Drop any clause that just repeats DNA/wardrobe; keep the action.
+          ip=ip.split(",").map(t=>t.trim()).filter(t=>t.length>3 && !/oval face|square face|button nose|straight nose|olive skin|tan skin|brown eyes|dark eyes/i.test(t)).join(", ").slice(0,150);
+          x.imagePromptEn=`${x.shot}: ${ip||"Egyptian drama moment"}. Same people: ${sig}. ${locShort}. Warm-gold/cold-blue palette, photorealistic 16:9, no text`.slice(0,255);
+          // Dialogue spoken by its character; short narration lead-in only,
+          // so one voice does not robot-read two long paragraphs per slide.
+          const sp=chars.find(c=>c.id===x.speakerId)||chars[i%Math.max(1,chars.length)]||{};
+          x.speakerId=sp.id||""; x.speakerName=sp.name||"";
+          x.voice=sp.gender==="male"?"shakir":"salma";
+          if(x.dialogue && String(x.narration||"").length>95) x.narration=String(x.narration).slice(0,95).replace(/\s+\S*$/,"")+"…";
+          const spoken=(String(x.narration||"")+" "+String(x.dialogue||"")).trim().length;
+          x.durationSec=Math.min(12,Math.max(5,Math.round(spoken/13)||8));
         });
         const q = slides.map(x=>String(x.dialogue||"")).find(t=>t.includes("؟")) || slides.map(x=>String(x.narration||"")).find(t=>t.includes("؟")) || ((p.title||"إيه السر")+"؟");
         if (!p.cover || !p.cover.imagePromptEn) p.cover = { headline: q, title: p.title||"", imagePromptEn: "cinematic movie poster, two big faces in conflict close-up, " + chars.slice(0,2).map(c=>c.visual_dna_en||c.wardrobe||"").join(" AND ") + ", locked warm-gold and cold-blue palette, recurring motif object between them, wide 16:9, no text" };
         else if (!String(p.cover.headline||"").includes("؟")) p.cover.headline = q;
-      } catch(_){} return p; };
+      } catch(e){ p._normalizeError=String(e).slice(0,160); } return p; };
       const tfetch = (u,o,ms=20000) => fetch(u, { ...o, signal: AbortSignal.timeout(ms) });
-      const sys = `You are KEMET Egyptian Cinema AI Director. Return ONLY valid JSON (no markdown). Turn the user's complete production prompt into a ready episode: 6-10 shots, each 5-10 seconds, hook in shot 1, emotional arc, Egyptian dialect narration/dialogue exactly in the user's spirit. CRITICAL: every narration must be a FULL spoken sentence of 15-25 Egyptian words telling that beat of the story, never a fragment or title. Headlines 2-5 words. Dialogue lines full sentences too.  SERIES: if the prompt is a series in parts/episodes, split into episodes each with its own slides, same characters/locations/palette, each episode ends with a hook for the next; return episodes array plus slides of episode 1. STYLE RECIPE (from reference story channels Ahmed chose): horizontal 16:9 story episode; slide 1 is a HOOK from the climax ending with an open question, then linear story; only 2-3 repeated locations; ONE locked color palette (warm gold for safety/home vs cold blue for danger/night) in every imagePromptEn; each character has a fixed color-coded wardrobe + signature accessory repeated verbatim; one recurring visual motif object linking start to end; one shot per narration sentence, medium/close shots, slow camera only (slow_zoom_in/pan_left/pan_right/zoom_out); single narrator voice, dialogue short and connected; music low under voice; cover = one conflict moment, two big faces, title 3-5 words. CONTINUITY IS MANDATORY: ONE main location and ONE time of day/lighting for the whole episode unless the prompt explicitly moves; every imagePromptEn must repeat the character visual_dna_en VERBATIM (exact age, face shape, eyes, nose, hair, skin, wardrobe) and only change the action/camera; same wardrobe in every shot; visual_dna_en must be very detailed and written in ENGLISH ONLY (age, face shape, eyes, nose, hair, skin tone, exact wardrobe colors, signature accessory), never Arabic, because image models ignore Arabic. Every slide MUST have dialogue: a full Egyptian spoken line by the character that continues the previous line like a real conversation, and narration must flow into dialogue as one connected story, never isolated fragments. Choose per shot: camera (slow_zoom_in|zoom_out|pan_left|pan_right|dolly_dramatic|handheld_action), vfx (dust_motes|rain|fog_smoke|lens_flare|film_grain|none), light (dawn_gold|golden_sunset|neon_pulse|fire_flicker|none), sfx (sea_waves|key_turn|door_creak|paper_rustle|wind_desert|heartbeat|thunder_clap|dramatic_boom|none), lut (teal_orange|saidi_warm|dark_cinema|pharaonic_gold), emotion (dramatic|excited|sad|mystery|whisper|promo), musicMood (sad_ney|saidi_oud|drama_tense|horror_drone|romance_strings|shaabi_beat). Schema: {"title":"","aspect":"16:9","musicMood":"sad_ney","characters":[{"id":"c1","name":"","gender":"female|male","role":"","visual_dna_en":"","wardrobe":"","seed":441821}],"locations":[{"id":"l1","name":"","description_en":"","time":"","mood":""}],"slides":[{"headline":"","narration":"","dialogue":"","durationSec":8,"emotion":"dramatic","camera":"slow_zoom_in","vfx":"dust_motes","light":"dawn_gold","sfx":"sea_waves","lut":"teal_orange","imagePromptEn":"photorealistic 35mm Egyptian cinema still, same characters/wardrobe, no text","motionPromptEn":""}]}`;
+      const sys = `You are KEMET Egyptian Cinema AI Director. Return ONLY valid JSON (no markdown). Turn the user's complete production prompt into a ready episode: 6-10 shots, each 5-10 seconds, hook in shot 1, emotional arc, Egyptian dialect narration/dialogue exactly in the user's spirit. CRITICAL: every narration must be a FULL spoken sentence of 15-25 Egyptian words telling that beat of the story, never a fragment or title. Headlines 2-5 words. Dialogue lines full sentences too.  SERIES: if the prompt is a series in parts/episodes, split into episodes each with its own slides, same characters/locations/palette, each episode ends with a hook for the next; return episodes array plus slides of episode 1. STYLE RECIPE (from reference story channels Ahmed chose): horizontal 16:9 story episode; slide 1 is a HOOK from the climax ending with an open question, then linear story; only 2-3 repeated locations; ONE locked color palette (warm gold for safety/home vs cold blue for danger/night) in every imagePromptEn; each character has a fixed color-coded wardrobe + signature accessory repeated verbatim; one recurring visual motif object linking start to end; one shot per narration sentence, medium/close shots, slow camera only (slow_zoom_in/pan_left/pan_right/zoom_out); single narrator voice, dialogue short and connected; music low under voice; cover = one conflict moment, two big faces, title 3-5 words. CONTINUITY IS MANDATORY: ONE main location and ONE time of day/lighting for the whole episode unless the prompt explicitly moves; imagePromptEn must be SHORT English ACTION ONLY (max 25 words: who does what with which object, where) with a DIFFERENT action and composition every slide, never repeat DNA/wardrobe inside it (the system appends the locked look); visual_dna_en compact English (age, hair, skin, exact wardrobe colors, signature accessory, max 12 words) and written in ENGLISH ONLY (age, face shape, eyes, nose, hair, skin tone, exact wardrobe colors, signature accessory), never Arabic, because image models ignore Arabic. Every slide MUST have dialogue with speakerId alternating between characters like a real conversation: a full Egyptian spoken line by the character that continues the previous line like a real conversation, and narration must flow into dialogue as one connected story, never isolated fragments. Choose per shot: camera (slow_zoom_in|zoom_out|pan_left|pan_right|dolly_dramatic|handheld_action), vfx (dust_motes|rain|fog_smoke|lens_flare|film_grain|none), light (dawn_gold|golden_sunset|neon_pulse|fire_flicker|none), sfx (sea_waves|key_turn|door_creak|paper_rustle|wind_desert|heartbeat|thunder_clap|dramatic_boom|none), lut (teal_orange|saidi_warm|dark_cinema|pharaonic_gold), emotion (dramatic|excited|sad|mystery|whisper|promo), musicMood (sad_ney|saidi_oud|drama_tense|horror_drone|romance_strings|shaabi_beat). Schema: {"title":"","aspect":"16:9","musicMood":"sad_ney","characters":[{"id":"c1","name":"","gender":"female|male","role":"","visual_dna_en":"","wardrobe":"","seed":441821}],"locations":[{"id":"l1","name":"","description_en":"","time":"","mood":""}],"slides":[{"headline":"","narration":"","dialogue":"","speakerId":"c1","durationSec":8,"emotion":"dramatic","camera":"slow_zoom_in","vfx":"dust_motes","light":"dawn_gold","sfx":"sea_waves","lut":"teal_orange","imagePromptEn":"photorealistic 35mm Egyptian cinema still, same characters/wardrobe, no text","motionPromptEn":""}]}`;
 
       // Tier 1: Groq Free (verified serving coherent Egyptian plan)
       if (env.GROQ_API_KEY) {
@@ -505,13 +534,33 @@ export default {
           if (r.ok) { const j = await r.json(); const img = j?.data?.[0]?.b64_json ? `data:image/png;base64,${j.data[0].b64_json}` : j?.data?.[0]?.url; if (img) return json({ ok: true, provider: "Meta AI Muse Image", image: img, tried }); }
         } catch (_) {}
       }
+      const vertical0 = String(body.aspect||"") === "9:16";
+      const iw = Number(body.width) || (vertical0 ? 720 : 1280);
+      const ih = Number(body.height) || (vertical0 ? 1280 : 720);
+      const seed = Number(body.seed) || 441821;
+      // Source 1b: Gemini image (existing free key; Workers AI neurons and
+      // Pollinations key both exhausted/invalid 2026-12-25, verified live)
+      if (env.GEMINI_API_KEY) {
+        for (const gm of ["gemini-2.5-flash-image","gemini-3.1-flash-image-preview","gemini-2.0-flash-preview-image-generation"]) {
+          tried.push(gm);
+          try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
+              method: "POST", signal: AbortSignal.timeout(60000),
+              headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt + " Wide 16:9 cinematic composition." }] }], generationConfig: { responseModalities: ["IMAGE"] } }),
+            });
+            if (r.ok) {
+              const j = await r.json();
+              const part = (j?.candidates?.[0]?.content?.parts || []).find(x => x.inlineData?.data);
+              if (part) return json({ ok: true, provider: "Gemini " + gm, width: iw, height: ih, seed, image: `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`, tried });
+              tried.push(gm + ":no-image");
+            } else tried.push(`${gm}:${r.status}:${(await r.text()).slice(0,120)}`);
+          } catch (e) { tried.push(gm + ":" + String(e).slice(0, 60)); }
+        }
+      }
       // Source 2: Pollinations FIRST when keyed: it honours 16:9 size + seed.
       // Workers FLUX schnell ignores seed/size and returns square 1024 (verified
       // 2026-12-25), which broke aspect + character consistency, so it is fallback.
-      const vertical = String(body.aspect||"") === "9:16";
-      const iw = Number(body.width) || (vertical ? 720 : 1280);
-      const ih = Number(body.height) || (vertical ? 1280 : 720);
-      const seed = Number(body.seed) || 441821;
       if (env.POLLINATIONS_API_KEY) {
         tried.push("pollinations");
         try {
@@ -523,15 +572,62 @@ export default {
           } else tried.push(`pollinations:${r.status}`);
         } catch (_) { tried.push("pollinations:timeout"); }
       }
-      // Source 3: Cloudflare FLUX.1 schnell fallback (square, no seed support)
-      if (env.AI) {
-      tried.push("cloudflare_flux");
-      try {
-        const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 6 });
-        if (res && res.image) {
-          return json({ ok: true, provider: "Cloudflare FLUX.1 schnell", width: 1024, height: 1024, seed, image: `data:image/jpeg;base64,${res.image}`, tried });
+      // Source 3: Hugging Face free inference FLUX (honours seed-ish variety)
+      if (env.HF_TOKEN) {
+        tried.push("hf_flux");
+        try {
+          const r = await fetch("https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell", {
+            method: "POST", signal: AbortSignal.timeout(60000),
+            headers: { Authorization: `Bearer ${env.HF_TOKEN}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ inputs: prompt, parameters: { width: iw, height: ih, seed } }),
+          });
+          if (r.ok) {
+            const ab = await r.arrayBuffer(); let bin = ""; const bytes = new Uint8Array(ab);
+            for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            if (bytes.length > 5000) return json({ ok: true, provider: "Hugging Face FLUX.1 schnell", width: iw, height: ih, seed, image: `data:image/jpeg;base64,${btoa(bin)}`, tried });
+          } else tried.push(`hf_flux:${r.status}`);
+        } catch (e) { tried.push("hf_flux:" + String(e).slice(0, 60)); }
+      }
+      // Source 3b: HF inference-provider routes (fal-ai FLUX) on same token
+      if (env.HF_TOKEN) {
+        for (const route of ["fal-ai/fal-ai/flux/schnell","replicate/black-forest-labs/flux-schnell"]) {
+          tried.push(route);
+          try {
+            const r = await fetch(`https://router.huggingface.co/${route}`, {
+              method: "POST", signal: AbortSignal.timeout(60000),
+              headers: { Authorization: `Bearer ${env.HF_TOKEN}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ prompt, image_size: { width: iw, height: ih }, seed }),
+            });
+            const txt = await r.text();
+            if (r.ok) {
+              const j = JSON.parse(txt); const u = j?.images?.[0]?.url || j?.image?.url || (Array.isArray(j?.output) ? j.output[0] : j?.output);
+              if (u && String(u).startsWith("http")) {
+                const ir = await fetch(u, { signal: AbortSignal.timeout(30000) });
+                const ab = await ir.arrayBuffer(); let bin=""; const bytes=new Uint8Array(ab);
+                for (let i=0;i<bytes.length;i+=8192) bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+                if (bytes.length>5000) return json({ ok:true, provider:"HF "+route, width:iw, height:ih, seed, image:`data:image/jpeg;base64,${btoa(bin)}`, tried });
+              }
+              tried.push(route+":no-url:"+txt.slice(0,100));
+            } else tried.push(`${route}:${r.status}:${txt.slice(0,120)}`);
+          } catch(e){ tried.push(route+":"+String(e).slice(0,60)); }
         }
-      } catch (_) {}
+      }
+      // Source 4: Cloudflare Workers AI models (FLUX square; SDXL 16:9 capable)
+      if (env.AI) {
+      for (const [model, extra] of [["@cf/black-forest-labs/flux-1-schnell", { steps: 6 }], ["@cf/stabilityai/stable-diffusion-xl-base-1.0", { width: iw, height: ih, seed, num_steps: 20 }]]) {
+        tried.push(model.split("/").pop());
+        try {
+          const res = await env.AI.run(model, { prompt, ...extra });
+          const b64 = res?.image || (res instanceof ReadableStream ? null : null);
+          if (b64) return json({ ok: true, provider: "Cloudflare " + model.split("/").pop(), width: iw, height: ih, seed, image: `data:image/jpeg;base64,${b64}`, tried });
+          if (res instanceof ReadableStream) {
+            const ab = await new Response(res).arrayBuffer(); let bin = ""; const bytes = new Uint8Array(ab);
+            for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            if (bytes.length > 5000) return json({ ok: true, provider: "Cloudflare " + model.split("/").pop(), width: iw, height: ih, seed, image: `data:image/png;base64,${btoa(bin)}`, tried });
+          }
+          tried.push(model.split("/").pop() + ":empty");
+        } catch (e) { tried.push(model.split("/").pop() + ":" + String(e).slice(0, 80)); }
+      }
       }
       return json({ ok: false, error: "All image sources exhausted today", tried }, 503);
     }
@@ -581,7 +677,7 @@ export default {
       if (request.method === "POST") {
         const b = await request.json().catch(() => ({}));
         if (!text) text = String(b.text || "");
-        if (!voiceId) voiceId = String(b.voice || "");
+        if (!voiceId) voiceId = String(b.voice || b.persona || "");
         if (!emotion) emotion = String(b.emotion || "");
         if (!bodyEdgeVoice) bodyEdgeVoice = String(b.edgeVoice || "");
       }
@@ -636,10 +732,19 @@ export default {
       }
       // Edge ar-EG neural (Salma/Shakir) before robotic Google fallback.
       try {
-        const edgeVoice = /^ar-[A-Z]{2}-[A-Za-z]+Neural$/.test(String(bodyEdgeVoice||"")) ? bodyEdgeVoice : (persona.gender === "male" ? "ar-LB-RamiNeural" : "ar-EG-SalmaNeural");
-        const rate = /whisper|sad/.test(emotion) ? -8 : /excited|promo/.test(emotion) ? 6 : 0;
-        const mp3 = await edgeTts(text, edgeVoice, rate);
-        return new Response(mp3, { status: 200, headers: { "Content-Type": "audio/mpeg", "X-Kemet-Voice": persona.id, "X-Kemet-Engine": "edge-" + edgeVoice, ...CORS } });
+        const rate = /whisper|sad/.test(emotion) ? -8 : /excited|promo/.test(emotion) ? 6 : -2;
+        const pitch = /whisper|sad|mystery/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 4 : 0;
+        let shakirDown=false;
+        try { shakirDown = !!(env.KEMET_KV && await env.KEMET_KV.get("tts:shakir-down")); } catch(_){}
+        const candidates = /^ar-[A-Z]{2}-[A-Za-z]+Neural$/.test(String(bodyEdgeVoice||"")) ? [bodyEdgeVoice]
+          : persona.gender === "male" ? (shakirDown ? ["ar-LB-RamiNeural"] : ["ar-EG-ShakirNeural","ar-LB-RamiNeural"]) : ["ar-EG-SalmaNeural"];
+        let lastErr=null;
+        for (const edgeVoice of candidates) {
+          try { const mp3 = await edgeTts(text, edgeVoice, rate, pitch);
+            return new Response(mp3, { status: 200, headers: { "Content-Type": "audio/mpeg", "X-Kemet-Voice": persona.id, "X-Kemet-Engine": "edge-" + edgeVoice, ...CORS } });
+          } catch(e){ lastErr=e; if(edgeVoice==="ar-EG-ShakirNeural" && env.KEMET_KV) { try{ await env.KEMET_KV.put("tts:shakir-down", String(Date.now()), {expirationTtl:3600}); }catch(_){} } }
+        }
+        throw lastErr || new Error("edge failed");
       } catch (e) { try { if (env.KEMET_KV) await env.KEMET_KV.put("tts:edge-last-error", String(e).slice(0,200), { expirationTtl: 3600 }); } catch (__) {} }
       text = text.slice(0, 200);
       try {
