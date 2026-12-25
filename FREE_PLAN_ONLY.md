@@ -49,3 +49,18 @@ Do not deploy or merge until:
 4. Paid provider branches are disabled and free quota exhaustion is handled without paid fallback.
 5. Automated tests cover auth, session revocation, CSRF/CORS, cross-user access, quota exhaustion, and secret leakage.
 6. Browser tests verify registration, login, project persistence, AI features, and offline behavior.
+
+
+## Free media generation integrations (audit branch)
+
+- **Egyptian neural speech:** Microsoft Azure Speech F0, voices `ar-EG-SalmaNeural` and `ar-EG-ShakirNeural`. The documented F0 allocation is 500,000 neural characters/month. Configure locally as `region|subscription-key`; use an F0 Speech resource only. Do not upgrade to S0 or attach paid services. The key is sent directly from the user's browser to Azure and remains in that browser's local storage; this is BYOK, not a shared platform credential.
+- **Image generation:** Cloudflare Workers AI, pinned to `@cf/black-forest-labs/flux-2-klein-4b`. Configure as `FREE|account-id|API-token`. The prefix is an explicit user assertion that the account is on Workers Free. Cloudflare documents 10,000 Neurons/day. On Workers Free, usage beyond the allocation fails; on Workers Paid, overage is billed. Do not connect a Workers Paid account. The API token is stored locally in the browser; create a narrowly scoped token with Workers AI run permissions only.
+- **Video:** no cloud text-to-video API with a durable, unrestricted, no-payment free quota was verified. The platform's existing browser-side timeline/export path remains the zero-inference-cost production route: use generated stills, Azure narration, sound design, transitions, subtitles and render locally. Open video weights such as LTX-2.5 are an optional self-host route, but require GPU compute and are not a free hosted API.
+- **No silent paid fallback:** a provider error stops that provider. Local/native speech and local video export remain available.
+
+Official references:
+- Azure F0 pricing: https://azure.microsoft.com/en-us/pricing/details/speech/
+- Azure Egyptian voices: https://learn.microsoft.com/en-us/azure/ai-services/Speech-Service/language-support
+- Cloudflare FLUX.2 Klein: https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/
+- Cloudflare pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- LTX-2.5 source/weights: https://github.com/Lightricks/LTX-Video
