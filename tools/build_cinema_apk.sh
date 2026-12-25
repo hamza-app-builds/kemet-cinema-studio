@@ -48,8 +48,8 @@ cat > "$WORK/AndroidManifest.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hamza.kemet.cinema"
-    android:versionCode="7"
-    android:versionName="5.0.0">
+    android:versionCode="8"
+    android:versionName="5.5.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
 

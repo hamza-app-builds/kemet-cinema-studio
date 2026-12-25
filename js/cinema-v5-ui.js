@@ -383,13 +383,18 @@
                 </select>
               </div>
             </div>
+            <label class="field-label">🎙️ راوي مخصص لهذه الشريحة (اختياري للحوار المزدوج!)</label>
+            <select class="sel ps-sl-field" data-k="narratorId">
+              <option value="" ${!slide.narratorId ? "selected" : ""}>— الراوي العام / التبديل التلقائي —</option>
+              ${ps.NARRATORS.map((n) => `<option value="${n.id}" ${slide.narratorId === n.id ? "selected" : ""}>${esc(n.name)}</option>`).join("")}
+            </select>
             ` : ""}
           </section>` : ""}
 
           ${PHOTO_SUBTAB === "narrator" ? `
           <section class="card card-teal">
-            <span class="badge badge-teal">🎙️ ٢٤ راوي مصري متفاعل بالإحساس (١٢ رجالي · ١٢ نسائي)</span>
-            <label class="field-label">اختار صوت الراوي المصري</label>
+            <span class="badge badge-teal">🎙️ ٢٤ راوي مصري + وضع الحوار المزدوج + ٧ أجواء طبيعية مستمرة!</span>
+            <label class="field-label">١) الراوي الأساسي</label>
             <div style="display:flex;gap:6px">
               <select class="sel" id="psNarrSel" style="flex:1">
                 <optgroup label="👨 ١٢ راوي مصري رجالي">
@@ -400,6 +405,35 @@
                 </optgroup>
               </select>
               <button type="button" class="btn ${isNarrPlaying ? "btn-danger" : "btn-gold"} btn-sm" id="psTestNarrBtn">${isNarrPlaying ? "⏹️ إيقاف" : "▶️ اسمع"}</button>
+            </div>
+
+            <!-- Dual-Narrator Podcast Mode -->
+            <div class="sub-box" style="margin-top:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                <strong style="font-size:0.84rem">🎭 وضع الحوار المزدوج (راوي ⇄ راوية بالتبادل على الصور)</strong>
+                <button type="button" class="btn btn-sm ${proj.dualNarratorMode ? "btn-gold" : "btn-outline"}" id="psDualNarrBtn">${proj.dualNarratorMode ? "✅ مفعّل (بودكاست)" : "تفعيل المزدوج"}</button>
+              </div>
+              ${proj.dualNarratorMode ? `
+              <label class="field-label">٢) الراوي الثاني (يتبدّل تلقائيًا في الشرائح الزوجية)</label>
+              <div style="display:flex;gap:6px">
+                <select class="sel" id="psNarr2Sel" style="flex:1">
+                  ${ps.NARRATORS.map((n) => `<option value="${n.id}" ${(proj.narrator2Id || "N_F01") === n.id ? "selected" : ""}>${esc(n.name)}</option>`).join("")}
+                </select>
+                <button type="button" class="btn ${ACTIVE_NARR_PREVIEW === "narr2" ? "btn-danger" : "btn-teal"} btn-sm" id="psTestNarr2Btn">${ACTIVE_NARR_PREVIEW === "narr2" ? "⏹️" : "▶️"}</button>
+              </div>` : ""}
+            </div>
+
+            <!-- Continuous Environmental Ambience Mixer (3rd Audio Layer!) -->
+            <div class="sub-box" style="margin-top:10px">
+              <strong style="font-size:0.84rem">🌧️ ميكسر الأجواء الطبيعية المستمرة (طبقة صوت تالتة ورا الراوي!)</strong>
+              <div style="display:flex;gap:6px;margin-top:6px">
+                <select class="sel" id="psAmbSel" style="flex:1">
+                  ${(window.KEMET_AUDIO?.AMBIENCE_LIST || []).map((a) => `<option value="${a.id}" ${(proj.ambienceId || "none") === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+                </select>
+                <button type="button" class="btn ${ACTIVE_NARR_PREVIEW === "amb_prev" ? "btn-danger" : "btn-teal"} btn-sm" id="psTestAmbBtn">${ACTIVE_NARR_PREVIEW === "amb_prev" ? "⏹️ إيقاف" : "▶️ اسمع الجو"}</button>
+              </div>
+              <label class="field-label">مستوى صوت الأجواء الطبيعية (<span id="psAmbVolLbl">${Math.round((proj.ambienceVol ?? 0.42) * 100)}%</span>)</label>
+              <input type="range" class="mixer-slider" id="psAmbVolSl" min="0" max="100" value="${Math.round((proj.ambienceVol ?? 0.42) * 100)}" />
             </div>
 
             <div class="grid-2" style="margin-top:8px">
@@ -513,6 +547,24 @@
                 <label class="field-label">الحجم (${Math.round((wm.scale ?? 0.16) * 100)}%)</label>
                 <input type="range" class="mixer-slider" id="wmScSl" min="8" max="35" value="${Math.round((wm.scale ?? 0.16) * 100)}" />
               </div>
+            </div>
+
+            <!-- Animated Intro & Subscribe/Like/Bell Outro Panel -->
+            <div class="sub-box" style="margin-top:12px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+                <strong style="font-size:0.86rem">🔔 مقدمة القناة وخاتمة الاشتراك واللايك المتحركة (Intro & Outro)</strong>
+                <button type="button" class="btn btn-gold btn-sm" id="psPrevOutroBtn">👁️ معاينة الخاتمة الآن</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                <button type="button" class="btn btn-sm ${proj.showIntro ? "btn-teal" : "btn-outline"}" id="psTogIntroBtn">🎬 مقدمة سينمائية: ${proj.showIntro ? "مفعّلة ✓" : "مقفولة"}</button>
+                <button type="button" class="btn btn-sm ${proj.showOutro ? "btn-teal" : "btn-outline"}" id="psTogOutroBtn">🔔 خاتمة لايك واشتراك: ${proj.showOutro ? "مفعّلة ✓" : "مقفولة"}</button>
+              </div>
+              <label class="field-label">اسم القناة في المقدمة والخاتمة</label>
+              <input class="inp ps-io-field" data-k="channelName" value="${esc(proj.channelName || "قناة كميت للسينما والحكايات")}" />
+              <label class="field-label">نص الدعوة للاشتراك على الشاشة</label>
+              <input class="inp ps-io-field" data-k="outroCta" value="${esc(proj.outroCta || "اشترك في القناة وفعل الجرس 🔔 · لايك وشير!")}" />
+              <label class="field-label">الجملة المنطوقة بصوت الراوي في الخاتمة</label>
+              <input class="inp ps-io-field" data-k="outroSpoken" value="${esc(proj.outroSpoken || "")}" />
             </div>
           </section>` : ""}
         </div>
@@ -943,6 +995,65 @@
     if (musSel) musSel.onchange = () => { proj.musicMood = musSel.value; savePhotoProj(); };
     const trSel = document.getElementById("psTransSel");
     if (trSel) trSel.onchange = () => { proj.transition = trSel.value; savePhotoProj(); };
+
+    // Dual-Narrator Podcast Mode Wiring
+    const dualBtn = document.getElementById("psDualNarrBtn");
+    if (dualBtn) {
+      dualBtn.onclick = () => {
+        proj.dualNarratorMode = !proj.dualNarratorMode;
+        savePhotoProj();
+        toast(proj.dualNarratorMode ? "🎭 تم تفعيل وضع الحوار المزدوج (راوي ⇄ راوية بالتبادل)!" : "تم إيقاف الوضع المزدوج.");
+        window.__kemetRender?.();
+      };
+    }
+    const narr2Sel = document.getElementById("psNarr2Sel");
+    if (narr2Sel) narr2Sel.onchange = () => { proj.narrator2Id = narr2Sel.value; savePhotoProj(); };
+    const testNarr2 = document.getElementById("psTestNarr2Btn");
+    if (testNarr2) {
+      testNarr2.onclick = () => {
+        const n = ps.NARRATORS.find((x) => x.id === (proj.narrator2Id || "N_F01")) || ps.NARRATORS[12];
+        if (ACTIVE_NARR_PREVIEW === "narr2") { window.KEMET_AUDIO?.stopAll?.(); ACTIVE_NARR_PREVIEW = ""; window.__kemetRender?.(); return; }
+        window.KEMET_AUDIO?.unlockAudio?.();
+        window.KEMET_AUDIO?.stopAll?.();
+        ACTIVE_NARR_PREVIEW = "narr2";
+        window.__kemetRender?.();
+        window.KEMET_AUDIO?.speakCharacterLine?.(n.sample, n.voiceId, "normal", "", "narr2").finally(() => {
+          if (ACTIVE_NARR_PREVIEW === "narr2") { ACTIVE_NARR_PREVIEW = ""; window.__kemetRender?.(); }
+        });
+      };
+    }
+
+    // Continuous Ambience Mixer (3rd Audio Layer) Wiring
+    const ambSel = document.getElementById("psAmbSel");
+    if (ambSel) ambSel.onchange = () => { proj.ambienceId = ambSel.value; savePhotoProj(); };
+    const ambVolSl = document.getElementById("psAmbVolSl");
+    if (ambVolSl) {
+      ambVolSl.oninput = () => {
+        proj.ambienceVol = Number(ambVolSl.value) / 100;
+        const lbl = document.getElementById("psAmbVolLbl"); if (lbl) lbl.textContent = `${ambVolSl.value}%`;
+        window.KEMET_AUDIO?.setMix?.({ ambienceVol: proj.ambienceVol });
+        savePhotoProj();
+      };
+    }
+    const testAmb = document.getElementById("psTestAmbBtn");
+    if (testAmb) {
+      testAmb.onclick = () => {
+        if (ACTIVE_NARR_PREVIEW === "amb_prev") {
+          window.KEMET_AUDIO?.stopAmbience?.();
+          ACTIVE_NARR_PREVIEW = "";
+          window.__kemetRender?.();
+          return;
+        }
+        const id = proj.ambienceId || "rain_night";
+        if (id === "none") { toast("🌧️ اختار جو طبيعي (مطر / قهوة بلدي / رياح / نار) من القائمة الأول!"); return; }
+        window.KEMET_AUDIO?.unlockAudio?.();
+        window.KEMET_AUDIO?.setMix?.({ ambienceVol: proj.ambienceVol ?? 0.42 });
+        ACTIVE_NARR_PREVIEW = "amb_prev";
+        window.KEMET_AUDIO?.startAmbience?.(id, "amb_prev");
+        window.__kemetRender?.();
+      };
+    }
+
     const vizBtn = document.getElementById("psTogVizBtn");
     if (vizBtn) vizBtn.onclick = () => { proj.showVisualizer = !proj.showVisualizer; savePhotoProj(); window.__kemetRender?.(); };
     const lbBtn = document.getElementById("psTogLbBtn");
@@ -973,7 +1084,7 @@
       savePhotoProj(); refreshCanvas();
     };
 
-    // Watermark Controls
+    // Watermark + Intro/Outro Controls
     const acc = window.KEMET_ACCOUNTS;
     const wmTog = document.getElementById("wmToggleBtn");
     if (wmTog) wmTog.onclick = () => { const w = acc.getWatermark(); acc.saveWatermark({ enabled: !w.enabled }); window.__kemetRender?.(); };
@@ -1009,6 +1120,19 @@
     if (wmOp) wmOp.oninput = () => { acc.saveWatermark({ opacity: Number(wmOp.value) / 100 }); refreshCanvas(); };
     const wmSc = document.getElementById("wmScSl");
     if (wmSc) wmSc.oninput = () => { acc.saveWatermark({ scale: Number(wmSc.value) / 100 }); refreshCanvas(); };
+
+    // Animated Intro & Subscribe/Like Outro Controls
+    document.getElementById("psTogIntroBtn")?.addEventListener("click", () => { proj.showIntro = !proj.showIntro; savePhotoProj(); window.__kemetRender?.(); });
+    document.getElementById("psTogOutroBtn")?.addEventListener("click", () => { proj.showOutro = !proj.showOutro; savePhotoProj(); window.__kemetRender?.(); });
+    document.querySelectorAll(".ps-io-field").forEach((el) => {
+      el.onchange = () => { proj[el.dataset.k] = el.value; savePhotoProj(); };
+    });
+    document.getElementById("psPrevOutroBtn")?.addEventListener("click", () => {
+      if (!canvas || !ps.renderOutroCardFrame) return;
+      const ctx = canvas.getContext("2d");
+      ps.renderOutroCardFrame(ctx, proj, null, canvas.width, canvas.height, 1, 14);
+      toast("🔔 معاينة خاتمة الاشتراك واللايك المتحركة على الشاشة!");
+    });
   }
 
   function wireAccountsEvents() {

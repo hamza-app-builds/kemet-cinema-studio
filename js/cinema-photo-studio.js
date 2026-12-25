@@ -136,7 +136,11 @@
       aspectRatio: "16:9",
       mode: "documentary",
       narratorId: "N_M01",
+      narrator2Id: "N_F01",
+      dualNarratorMode: false,
       musicMood: "saidi_oud",
+      ambienceId: "none",
+      ambienceVol: 0.42,
       transition: "crossfade",
       fontFamily: "Cairo",
       textAnim: "karaoke",
@@ -147,6 +151,11 @@
       fontSizeMul: 1.0,
       showVisualizer: true,
       showLetterbox: true,
+      showIntro: true,
+      showOutro: true,
+      channelName: "قناة كميت للسينما والحكايات",
+      outroCta: "اشترك في القناة وفعل الجرس 🔔 · لايك وشير!",
+      outroSpoken: "لو عجبتك الحكاية ما تنساش اللايك والاشتراك في القناة وتفعيل الجرس عشان يوصلك كل جديد!",
       slides: [
         {
           id: "ps1",
@@ -641,6 +650,115 @@
     window.KEMET_AUDIO?.stopAll?.();
   }
 
+  function resolveSlideNarrator(proj, slide, idx) {
+    if (slide && slide.narratorId) {
+      const hit = NARRATORS.find((n) => n.id === slide.narratorId);
+      if (hit) return hit;
+    }
+    if (proj.dualNarratorMode && idx % 2 === 1) {
+      return NARRATORS.find((n) => n.id === proj.narrator2Id) || NARRATORS.find((n) => n.gender === "female") || NARRATORS[0];
+    }
+    return NARRATORS.find((n) => n.id === proj.narratorId) || NARRATORS[0];
+  }
+
+  function renderIntroCardFrame(ctx, proj, bgImg, wmImg, w, h, p) {
+    ctx.fillStyle = "#040711";
+    ctx.fillRect(0, 0, w, h);
+    if (bgImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      ctx.filter = "blur(4px)";
+      drawCoverImg(ctx, bgImg, w, h, 1.08 + p * 0.08, 0, 0);
+      ctx.restore();
+    }
+    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.58);
+    g.addColorStop(0, "rgba(245, 158, 11, 0.28)");
+    g.addColorStop(1, "rgba(4, 7, 17, 0.85)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    const alpha = Math.min(1, p * 2.2);
+    const scale = 0.90 + Math.min(0.10, p * 0.14);
+    const font = proj.fontFamily || "Cairo";
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(scale, scale);
+    ctx.textAlign = "center";
+    ctx.direction = "rtl";
+
+    if (wmImg && wmImg.width) {
+      const lw = Math.round(Math.min(w, h) * 0.18);
+      const lh = Math.round(lw * (wmImg.height / wmImg.width));
+      ctx.drawImage(wmImg, -lw / 2, -h * 0.28, lw, lh);
+    }
+    ctx.fillStyle = "#5EEAD4";
+    ctx.font = `800 ${Math.round(h * 0.036)}px "${font}", Cairo, sans-serif`;
+    ctx.fillText(`🎬 ${proj.channelName || "كميت سينما AI"} تقدم`, 0, -h * 0.06);
+
+    ctx.fillStyle = proj.accentColor || "#F59E0B";
+    ctx.font = `900 ${Math.round(h * 0.072)}px "${font}", Cairo, sans-serif`;
+    ctx.fillText(proj.title || "حكاية مصرية بالصور", 0, h * 0.06);
+
+    ctx.fillStyle = proj.accentColor || "#F59E0B";
+    ctx.fillRect(-w * 0.18 * Math.min(1, p * 1.8), h * 0.12, w * 0.36 * Math.min(1, p * 1.8), 4);
+    ctx.restore();
+  }
+
+  function renderOutroCardFrame(ctx, proj, wmImg, w, h, p, tick) {
+    ctx.fillStyle = "#060913";
+    ctx.fillRect(0, 0, w, h);
+    const g = ctx.createRadialGradient(w / 2, h * 0.44, 15, w / 2, h * 0.44, w * 0.62);
+    g.addColorStop(0, "rgba(220, 38, 38, 0.26)");
+    g.addColorStop(0.55, "rgba(245, 158, 11, 0.14)");
+    g.addColorStop(1, "rgba(4, 7, 17, 0.96)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    const font = proj.fontFamily || "Cairo";
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.direction = "rtl";
+
+    if (wmImg && wmImg.width) {
+      const lw = Math.round(Math.min(w, h) * 0.20);
+      const lh = Math.round(lw * (wmImg.height / wmImg.width));
+      ctx.drawImage(wmImg, (w - lw) / 2, h * 0.10, lw, lh);
+    }
+
+    ctx.fillStyle = "#FDE68A";
+    ctx.font = `900 ${Math.round(h * 0.060)}px "${font}", Cairo, sans-serif`;
+    ctx.fillText(proj.channelName || "قناة كميت للسينما", w / 2, h * 0.40);
+
+    // Animated Pulsing Subscribe Button (YouTube / TikTok style!)
+    const pulse = 1 + 0.05 * Math.sin(tick * 0.18);
+    const btnW = Math.min(w * 0.56, 360);
+    const btnH = Math.round(h * 0.125);
+    ctx.save();
+    ctx.translate(w / 2, h * 0.56);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = "#DC2626";
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-btnW / 2, -btnH / 2, btnW, btnH, 16) : ctx.rect(-btnW / 2, -btnH / 2, btnW, btnH);
+    ctx.fill();
+    ctx.strokeStyle = "#FDE68A";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `900 ${Math.round(h * 0.044)}px "${font}", Cairo, sans-serif`;
+    ctx.fillText("🔔 اشترك الآن · SUBSCRIBE", 0, Math.round(h * 0.016));
+    ctx.restore();
+
+    // Floating 👍 Like & 📤 Share Pill
+    const bob = Math.sin(tick * 0.12) * 5;
+    ctx.fillStyle = "#E2E8F0";
+    ctx.font = `800 ${Math.round(h * 0.036)}px "${font}", Cairo, sans-serif`;
+    ctx.fillText(`👍 لايك   ·   💬 كومنت   ·   📤 شير`, w / 2, h * 0.75 + bob);
+
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = `700 ${Math.round(h * 0.030)}px "${font}", Cairo, sans-serif`;
+    ctx.fillText(proj.outroCta || "اشترك في القناة وفعل الجرس ليصلك كل جديد!", w / 2, h * 0.85);
+    ctx.restore();
+  }
+
   async function playPhotoMovie({ canvas, proj, recordVideo = false, onStatus, onProgress }) {
     stopPhotoPlayback();
     window.KEMET_AUDIO?.unlockAudio?.();
@@ -655,7 +773,7 @@
     initPhotoParticles(w, h);
 
     const wm = window.KEMET_ACCOUNTS?.getWatermark?.() || { enabled: false };
-    const wmImg = wm.enabled && wm.src ? await loadImg(wm.src) : null;
+    const wmImg = wm.src ? await loadImg(wm.src) : null;
     const slides = proj.slides || [];
     const loadedImgs = await Promise.all(slides.map((s) => loadImg(s.img)));
 
@@ -674,21 +792,45 @@
       } catch (_) {}
     }
 
-    const narr = NARRATORS.find((n) => n.id === proj.narratorId) || NARRATORS[0];
+    window.KEMET_AUDIO?.setMix?.({ ambienceVol: proj.ambienceVol ?? 0.42 });
     window.KEMET_AUDIO?.startMusicMood?.(proj.musicMood || "saidi_oud");
+    if (proj.ambienceId && proj.ambienceId !== "none") {
+      window.KEMET_AUDIO?.startAmbience?.(proj.ambienceId, "photo_ambience");
+    }
 
     let tick = 0;
+
+    // 1) Optional Animated Intro Card
+    if (proj.showIntro && playingPhoto) {
+      onStatus?.(`🎬 مقدمة القناة: ${proj.channelName || proj.title}`);
+      window.KEMET_AUDIO?.playSfx?.("dramatic_boom");
+      const i0 = performance.now();
+      await new Promise((resolve) => {
+        const iLoop = () => {
+          if (!playingPhoto) { resolve(); return; }
+          tick++;
+          const p = (performance.now() - i0) / 1800;
+          renderIntroCardFrame(ctx, proj, loadedImgs[0], wmImg, w, h, Math.min(1, p));
+          if (p >= 1) { resolve(); return; }
+          photoRaf = requestAnimationFrame(iLoop);
+        };
+        photoRaf = requestAnimationFrame(iLoop);
+      });
+    }
+
+    // 2) Main Slides with Per-Slide / Dual-Narrator Voices + Ambience + Kinetic Typography
     for (let si = 0; si < slides.length; si++) {
       if (!playingPhoto) break;
       const slide = slides[si];
       const img = loadedImgs[si];
       const prevImg = si > 0 ? loadedImgs[si - 1] : null;
+      const narr = resolveSlideNarrator(proj, slide, si);
       const emo = EMOTIONS.find((e) => e.id === slide.emotion) || EMOTIONS[0];
       const lut = (window.KEMET_CATALOG?.COLOR_LUTS || []).find((l) => l.id === slide.lut);
       const estSec = Math.max(2.5, Math.min(9, (slide.narration || "").length / 13));
 
       onStatus?.(`🎬 شريحة ${si + 1}/${slides.length}: ${slide.headline || "مشهد بالصور"} (${narr.name})`);
-      onProgress?.(Math.round((si / slides.length) * 100));
+      onProgress?.(Math.round(((si + 0.5) / Math.max(1, slides.length + (proj.showOutro ? 1 : 0))) * 100));
       if (slide.sfx && slide.sfx !== "none") window.KEMET_AUDIO?.playSfx?.(slide.sfx);
 
       const t0 = performance.now();
@@ -703,7 +845,6 @@
 
         ctx.fillStyle = "#060913"; ctx.fillRect(0, 0, w, h);
 
-        // Transition blend during first 0.45s
         const trP = Math.min(1, elapsed / 0.45);
         ctx.save();
         if (lut?.filter) ctx.filter = lut.filter;
@@ -732,6 +873,19 @@
           const lh = Math.round(h * 0.055);
           ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, w, lh); ctx.fillRect(0, h - lh, w, lh);
         }
+        // Dual-Narrator active speaker pill in top-right when dual mode or per-slide override active
+        if (proj.dualNarratorMode || slide.narratorId) {
+          ctx.save();
+          ctx.fillStyle = narr.gender === "female" ? "rgba(157, 23, 77, 0.82)" : "rgba(15, 118, 110, 0.82)";
+          const spLabel = `${narr.gender === "female" ? "👩" : "👨"} ${narr.name.replace(/^[^\s]+\s*/, "").slice(0, 22)}`;
+          ctx.font = `800 ${Math.round(h * 0.028)}px Cairo, sans-serif`;
+          const sw = Math.min(w * 0.44, ctx.measureText(spLabel).width + 22);
+          ctx.fillRect(w - sw - 14, Math.round(h * 0.07), sw, 30);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.textAlign = "right";
+          ctx.fillText(spLabel, w - 24, Math.round(h * 0.07) + 21);
+          ctx.restore();
+        }
         if (proj.showVisualizer) drawAudioVisualizer(ctx, w, h, energy, proj.accentColor || "#F59E0B", tick);
         drawKineticArabicText(ctx, proj, slide, w, h, elapsed, estSec, energy);
         drawWatermark(ctx, wm, wmImg, w, h, tick);
@@ -749,7 +903,31 @@
       if (photoRaf) { cancelAnimationFrame(photoRaf); photoRaf = null; }
     }
 
+    // 3) Optional Animated Subscribe/Like/Bell Outro Card + Spoken CTA
+    if (proj.showOutro && playingPhoto) {
+      onStatus?.("🔔 خاتمة القناة (لايك واشتراك متحرك)...");
+      const o0 = performance.now();
+      let outroActive = true;
+      const oLoop = () => {
+        if (!playingPhoto || !outroActive) return;
+        tick++;
+        const p = Math.min(1, (performance.now() - o0) / 2800);
+        renderOutroCardFrame(ctx, proj, wmImg, w, h, p, tick);
+        photoRaf = requestAnimationFrame(oLoop);
+      };
+      photoRaf = requestAnimationFrame(oLoop);
+      const mainNarr = NARRATORS.find((n) => n.id === proj.narratorId) || NARRATORS[0];
+      if (proj.outroSpoken && proj.outroSpoken.trim()) {
+        await window.KEMET_AUDIO?.speakCharacterLine?.(proj.outroSpoken, mainNarr.voiceId, "normal", "", "photo_outro");
+      } else {
+        await new Promise((r) => setTimeout(r, 2400));
+      }
+      outroActive = false;
+      if (photoRaf) { cancelAnimationFrame(photoRaf); photoRaf = null; }
+    }
+
     window.KEMET_AUDIO?.stopMusic?.();
+    window.KEMET_AUDIO?.stopAmbience?.();
     onProgress?.(100);
     playingPhoto = false;
 
@@ -785,6 +963,9 @@
     loadPhotoProject,
     savePhotoProject,
     autoSplitScriptToSlides,
+    resolveSlideNarrator,
+    renderIntroCardFrame,
+    renderOutroCardFrame,
     drawWatermark,
     drawStaticPhotoFrame,
     playPhotoMovie,

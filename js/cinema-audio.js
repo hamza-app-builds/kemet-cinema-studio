@@ -14,6 +14,7 @@
   let dialogueBus = null;
   let musicBus = null;
   let sfxBus = null;
+  let ambienceBus = null;
   let eqBass = null;
   let eqMid = null;
   let eqTreble = null;
@@ -23,6 +24,7 @@
 
   let musicTimer = null;
   let ambientTimer = null;
+  let ambienceNodes = [];
   let activeSources = [];
   let syntheticTalkUntil = 0;
   let currentPlayingTag = "";
@@ -31,6 +33,7 @@
     dialogueVol: 1.0,
     musicVol: 0.45,
     sfxVol: 0.9,
+    ambienceVol: 0.42,
     bassDb: 2,
     midDb: 0,
     trebleDb: 1,
@@ -64,6 +67,9 @@
       sfxBus = ctx.createGain();
       sfxBus.gain.value = MIX.sfxVol;
 
+      ambienceBus = ctx.createGain();
+      ambienceBus.gain.value = MIX.ambienceVol;
+
       masterInput = ctx.createGain();
       masterInput.gain.value = 0.95;
 
@@ -87,6 +93,7 @@
       dialogueBus.connect(masterInput);
       musicBus.connect(masterInput);
       sfxBus.connect(masterInput);
+      ambienceBus.connect(masterInput);
 
       masterInput.connect(eqBass);
       eqBass.connect(eqMid);
@@ -112,6 +119,7 @@
       if (dialogueBus) dialogueBus.gain.value = Math.max(0, Math.min(1.8, Number(MIX.dialogueVol)));
       if (musicBus) musicBus.gain.value = Math.max(0, Math.min(1.5, Number(MIX.musicVol)));
       if (sfxBus) sfxBus.gain.value = Math.max(0, Math.min(1.8, Number(MIX.sfxVol)));
+      if (ambienceBus) ambienceBus.gain.value = Math.max(0, Math.min(1.5, Number(MIX.ambienceVol)));
       if (eqBass) eqBass.gain.value = Math.max(-12, Math.min(12, Number(MIX.bassDb)));
       if (eqMid) eqMid.gain.value = Math.max(-12, Math.min(12, Number(MIX.midDb)));
       if (eqTreble) eqTreble.gain.value = Math.max(-12, Math.min(12, Number(MIX.trebleDb)));
@@ -218,6 +226,7 @@
     currentPlayingTag = "";
     stopMusic();
     stopAmbient();
+    stopAmbience();
     activeSources.forEach((s) => { try { s.stop(); } catch (_) {} });
     activeSources = [];
     if (activeAudioEl) {
@@ -724,7 +733,129 @@
     musicTimer = setInterval(tick, intervalMs);
   }
 
+  /* =========================================================================
+   * 7 CONTINUOUS CINEMATIC AMBIENCE SOUNDSCAPES (3RD AUDIO LAYER — 100% OFFLINE!)
+   * ========================================================================= */
+  const AMBIENCE_LIST = [
+    { id: "none", name: "🔇 بدون أجواء خلفية" },
+    { id: "rain_night", name: "🌧️ مطر ليلي مستمر ورعد بعيد" },
+    { id: "cairo_ahwa", name: "☕ أجواء قهوة بلدي وحارة مصرية" },
+    { id: "desert_wind", name: "🏜️ رياح الصحراء والليل الصعيدي" },
+    { id: "clock_tension", name: "⏰ دقات ساعة وتشويق وتحقيق" },
+    { id: "campfire_warm", name: "🔥 نار دافية وحكايات ليل" },
+    { id: "sea_waves", name: "🌊 أمواج البحر والنيل بالليل" },
+  ];
+
+  function stopAmbience() {
+    if (ambientTimer) { clearInterval(ambientTimer); ambientTimer = null; }
+    ambienceNodes.forEach((n) => { try { n.stop?.(); n.disconnect?.(); } catch (_) {} });
+    ambienceNodes = [];
+  }
+
+  function makeLoopNoise(ac, durSec = 2.5) {
+    const len = Math.floor(ac.sampleRate * durSec);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04; // warm pink-ish noise
+      d[i] = last * 3.0;
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    return src;
+  }
+
+  function startAmbience(ambId, tag = "") {
+    stopAmbience();
+    if (!ambId || ambId === "none") {
+      if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+      return;
+    }
+    const ac = ensureAudio();
+    if (tag) currentPlayingTag = tag;
+
+    if (ambId === "rain_night" || ambId === "desert_wind" || ambId === "sea_waves" || ambId === "cairo_ahwa" || ambId === "campfire_warm") {
+      const noise = makeLoopNoise(ac, 3.0);
+      const filt = ac.createBiquadFilter();
+      const gain = ac.createGain();
+
+      if (ambId === "rain_night") {
+        filt.type = "bandpass"; filt.frequency.value = 1850; filt.Q.value = 0.65;
+        gain.gain.value = 0.34;
+      } else if (ambId === "desert_wind") {
+        filt.type = "bandpass"; filt.frequency.value = 420; filt.Q.value = 3.2;
+        gain.gain.value = 0.38;
+        const lfo = ac.createOscillator();
+        const lfoG = ac.createGain();
+        lfo.frequency.value = 0.16; lfoG.gain.value = 220;
+        lfo.connect(lfoG); lfoG.connect(filt.frequency);
+        lfo.start(); ambienceNodes.push(lfo, lfoG);
+      } else if (ambId === "sea_waves") {
+        filt.type = "lowpass"; filt.frequency.value = 520;
+        gain.gain.value = 0.28;
+        const lfo = ac.createOscillator();
+        const lfoG = ac.createGain();
+        lfo.frequency.value = 0.14; lfoG.gain.value = 0.16;
+        lfo.connect(lfoG); lfoG.connect(gain.gain);
+        lfo.start(); ambienceNodes.push(lfo, lfoG);
+      } else if (ambId === "cairo_ahwa") {
+        filt.type = "bandpass"; filt.frequency.value = 680; filt.Q.value = 1.2;
+        gain.gain.value = 0.24;
+      } else {
+        // campfire_warm
+        filt.type = "lowpass"; filt.frequency.value = 380;
+        gain.gain.value = 0.26;
+      }
+
+      noise.connect(filt); filt.connect(gain); gain.connect(ambienceBus);
+      noise.start();
+      ambienceNodes.push(noise, filt, gain);
+    }
+
+    // Periodic realistic detail accents (clock ticks, fire crackles, tea glass clinks, distant rain thunder)
+    if (ambId === "clock_tension") {
+      let odd = false;
+      const tickFn = () => {
+        const now = ac.currentTime;
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = "triangle";
+        o.frequency.setValueAtTime(odd ? 1280 : 980, now);
+        odd = !odd;
+        g.gain.setValueAtTime(0.32, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        o.connect(g); g.connect(ambienceBus);
+        o.start(now); o.stop(now + 0.055);
+      };
+      tickFn();
+      ambientTimer = setInterval(tickFn, 650);
+    } else if (ambId === "campfire_warm") {
+      ambientTimer = setInterval(() => {
+        if (Math.random() > 0.45) return;
+        const now = ac.currentTime;
+        const pop = makeNoise(ac, 0.03);
+        const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2600;
+        const g = ac.createGain(); g.gain.setValueAtTime(0.28, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+        pop.connect(hp); hp.connect(g); g.connect(ambienceBus); pop.start(now);
+      }, 320);
+    } else if (ambId === "cairo_ahwa") {
+      ambientTimer = setInterval(() => {
+        if (Math.random() > 0.32) return;
+        const now = ac.currentTime;
+        const clink = ac.createOscillator();
+        const g = ac.createGain();
+        clink.type = "sine"; clink.frequency.setValueAtTime(2400 + Math.random() * 600, now);
+        g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        clink.connect(g); g.connect(ambienceBus); clink.start(now); clink.stop(now + 0.1);
+      }, 1100);
+    }
+  }
+
   window.KEMET_AUDIO = {
+    AMBIENCE_LIST,
     ensureAudio,
     unlockAudio,
     setMix,
@@ -736,6 +867,8 @@
     previewContextSound,
     startMusicMood,
     stopMusic,
+    startAmbience,
+    stopAmbience,
     stopAll,
     getPlayingTag,
   };
