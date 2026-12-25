@@ -5,8 +5,8 @@
  *   GEMINI_API_KEY, GROQ_API_KEY
  * Endpoints:
  *   GET  /api/quota       -> Daily free quota counters & configured providers
- *   POST /api/plan        -> 1-Prompt -> Structured JSON (Gemini -> Groq -> OpenRouter -> Workers AI)
- *   POST /api/image       -> FLUX.1 schnell 1024x1024 (~173 free images/day via env.AI!)
+ *   POST /api/plan        -> 1-Prompt -> Structured JSON (Gemini -> Groq -> Workers AI)
+ *   POST /api/image       -> Cloudflare Workers AI FLUX.1 schnell
  *   POST /api/video       -> Hugging Face ZeroGPU Space Wan 2.2 / LTX job submit & status
  *   POST /api/proxy-fetch -> CORS-safe fetch for remote .zip prompt packs & watermark URLs
  * ========================================================================= */
@@ -63,7 +63,7 @@ export default {
     // cannot isolate credentials between users; only server-owned, explicitly
     // free-tier providers may be enabled after billing safeguards are verified.
 
-    // 1) GET /api/quota — Honest daily limits & active free engines
+    // 1) GET /api/quota — Configured providers; account billing is not inferred
 
     if (url.pathname === "/api/agent") {
       return json({ ok:true, name:"Kemet Cinema AI - Agent Connect", version:"1.0", base:url.origin,
@@ -94,7 +94,7 @@ export default {
       });
     }
 
-    // 2) POST /api/plan — 4-Tier Free LLM Failover Chain with JSON Validation
+    // 2) POST /api/plan — Gemini/Groq optional tiers, then Workers AI
     if (url.pathname === "/api/plan" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const prompt = String(body.prompt || "").trim();
@@ -165,7 +165,7 @@ export default {
       return json({ ok: false, error: "No free LLM provider configured yet." }, 503);
     }
 
-    // 3) POST /api/image — Auto-switching image sources: Meta AI -> FLUX -> Pollinations
+    // 3) POST /api/image — Cloudflare Workers AI FLUX only; no external fallback
     if (url.pathname === "/api/image" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const faceLock = body.characterDna ? ` Same exact character face, hair and wardrobe in every shot: ${body.characterDna}.` : "";
