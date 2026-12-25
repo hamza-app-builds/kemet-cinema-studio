@@ -89,20 +89,15 @@ export default {
         endpoints:{quota:"GET /api/quota",plan:"POST /api/plan {prompt}",image:"POST /api/image {prompt,seed}",tts:"POST /api/tts {text,voice}",voices:"GET /api/voices",video:"POST /api/video {prompt,image}",review:"POST /api/review {plan}",jobs:"POST/GET /api/jobs"},
         workflow:["POST /api/plan","POST /api/image per scene same seed/DNA","POST /api/tts one narrator","POST /api/review","Assemble/export, update /api/jobs until done"] });
     }
-    if (url.pathname === "/api/jobs" && request.method === "POST") {
-      const b = await request.json().catch(() => ({}));
-      if (!b.id) return json({ ok: false, error: "id required" }, 400);
-      const job = { id: String(b.id).slice(0,80), title: String(b.title||"").slice(0,200), owner: String(b.owner||"").slice(0,120), stage: String(b.stage||"").slice(0,200), percent: Math.max(0, Math.min(100, Number(b.percent)||0)), etaMin: Number(b.etaMin)||0, done: !!b.done, updatedAt: Date.now() };
-      if (env.KEMET_KV) await env.KEMET_KV.put("job:" + job.id, JSON.stringify(job), { expirationTtl: 60*60*24*30 });
-      return json({ ok: true, job });
-    }
-    if (url.pathname === "/api/jobs" && request.method === "GET") {
-      const owner = url.searchParams.get("owner") || "";
-      const list = env.KEMET_KV ? await env.KEMET_KV.list({ prefix: "job:" }) : { keys: [] };
-      const jobs = [];
-      for (const k of list.keys.slice(0, 50)) { const v = await env.KEMET_KV.get(k.name); if (v) { const j = JSON.parse(v); if (!owner || j.owner === owner) jobs.push(j); } }
-      jobs.sort((a,b)=>b.updatedAt-a.updatedAt);
-      return json({ ok: true, jobs });
+    // Fail closed until server-verified sessions and per-user ownership checks exist.
+    // The previous implementation trusted a client-supplied owner and exposed
+    // unfiltered job listings, so both methods are intentionally unavailable.
+    if (url.pathname === "/api/jobs" && (request.method === "POST" || request.method === "GET")) {
+      return json({
+        ok: false,
+        error: "Job cloud storage is temporarily unavailable until secure account authentication is enabled.",
+        code: "AUTH_REQUIRED"
+      }, 503);
     }
     if (url.pathname === "/api/quota") {
       return json({
