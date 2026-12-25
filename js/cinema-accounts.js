@@ -22,6 +22,8 @@
     { id: "gemini", name: "✨ Google Gemini API — Free tier", type: "key", dailyLimit: null, unit: "حسب حد الحساب", freeNote: "استخدم مفتاح مشروع AI Studio على Free tier فقط. الحد الفعلي يظهر في AI Studio؛ لا تربط Billing ولا تستخدم نماذج مدفوعة.", placeholder: "AIzaSy..." },
     { id: "groq", name: "⚡ Groq API — Free plan", type: "key", dailyLimit: null, unit: "حسب الموديل والحساب", freeNote: "استخدم حساب Groq Free فقط. الحدود تختلف حسب الموديل وتظهر في لوحة Groq؛ لا ترقي الحساب إلى Developer.", placeholder: "gsk_..." },
     { id: "openrouter", name: "🔀 OpenRouter — Free models only", type: "key", dailyLimit: 50, unit: "طلب/يوم", freeNote: "يستخدم الموجّه openrouter/free فقط؛ 50 طلبًا يوميًا للحسابات التي لم تشترِ رصيدًا، مع حد 20 طلبًا/دقيقة.", placeholder: "sk-or-v1-..." },
+    { id: "azure_speech", name: "🎙️ Microsoft Azure Speech — F0 Free", type: "key", dailyLimit: null, unit: "حرف", freeNote: "صوت مصري عصبي طبيعي: سلمى/شاكر. حصة F0 المجانية 500,000 حرف شهريًا. أدخل المنطقة|مفتاح Speech. لا تستخدم S0 ولا تربط ترقية مدفوعة.", placeholder: "eastus|مفتاح Azure Speech" },
+    { id: "cloudflare_ai", name: "🖼️ Cloudflare Workers AI — FLUX.2 Klein 4B", type: "key", dailyLimit: null, unit: "Neuron", freeNote: "توليد صور FLUX.2 Klein 4B. أدخل FREE|Account ID|API Token، ويجب أن يكون حساب Workers Free فقط. الحصة 10,000 Neurons يوميًا؛ على Workers Paid قد تُحسب الزيادة، لذلك لا تربط حسابًا مدفوعًا.", placeholder: "FREE|Account ID|API Token" },
   ];
 
   const DEFAULT_ADMIN_CFG = {
@@ -498,8 +500,50 @@
     return { ok: false, provider: "offline" };
   }
 
-  async function callSmartImageEngine(_options = {}) {
-    return { ok: false, code: "IMAGE_PROVIDER_NOT_CONFIGURED", error: "لا يوجد مزود صور مجاني موثّق ومربوط حاليًا؛ لن يتم استدعاء أي خدمة مدفوعة." };
+  async function callSmartImageEngine(options = {}) {
+    const raw = getProviderValue("cloudflare_ai");
+    const parts = raw.split("|");
+    if (parts.length !== 3 || parts[0] !== "FREE") {
+      return { ok: false, code: "IMAGE_PROVIDER_NOT_CONFIGURED", error: "اربط حساب Cloudflare Workers Free فقط بصيغة FREE|Account ID|API Token." };
+    }
+    const accountId = parts[1].trim();
+    const token = parts[2].trim();
+    if (!/^[a-f0-9]{32}$/i.test(accountId) || token.length < 30) {
+      return { ok: false, code: "INVALID_CLOUDFLARE_CREDENTIALS", error: "بيانات Cloudflare غير مكتملة؛ راجع Account ID وAPI Token." };
+    }
+    const prompt = String(options.prompt || "").trim().slice(0, 4000);
+    if (!prompt) return { ok: false, code: "EMPTY_PROMPT", error: "اكتب وصف الصورة أولًا." };
+    const width = Math.max(512, Math.min(1024, Math.round(Number(options.width || 768) / 64) * 64));
+    const height = Math.max(512, Math.min(1024, Math.round(Number(options.height || 768) / 64) * 64));
+    const form = new FormData();
+    form.append("prompt", prompt);
+    form.append("width", String(width));
+    form.append("height", String(height));
+    form.append("seed", String(Math.max(0, Math.floor(Number(options.seed || 441821)))));
+    try {
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: form,
+          signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined,
+        }
+      );
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        return { ok: false, code: response.status === 429 ? "CLOUDFLARE_QUOTA_EXHAUSTED" : "CLOUDFLARE_IMAGE_FAILED", error: response.status === 429 ? "وصلت لحد Cloudflare المجاني؛ جرّب بعد إعادة ضبط الحصة اليومية." : `تعذر توليد الصورة من Cloudflare (HTTP ${response.status}). ${detail.slice(0, 180)}` };
+      }
+      const payload = await response.json();
+      const image = payload?.result?.image || payload?.result?.data?.[0]?.b64_json;
+      if (!payload?.success || typeof image !== "string" || image.length < 1000) {
+        return { ok: false, code: "INVALID_IMAGE_RESPONSE", error: "استجابة مزود الصور غير صالحة؛ لم يتم اعتماد أي صورة." };
+      }
+      recordQuotaUse("cloudflare_ai", 1);
+      return { ok: true, image: image.startsWith("data:") ? image : `data:image/png;base64,${image}`, provider: "Cloudflare Workers AI · FLUX.2 Klein 4B", width, height };
+    } catch (error) {
+      return { ok: false, code: "CLOUDFLARE_IMAGE_NETWORK_ERROR", error: "تعذر الاتصال بـCloudflare. راجع اتصال الإنترنت وإعدادات CORS، ولم يتم التحويل إلى مزود مدفوع." };
+    }
   }
 
   function redeemVipCode(code) {
