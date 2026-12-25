@@ -835,7 +835,7 @@ ${scTxt}`;
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
-            <span class="badge badge-gold">⚡ KEMET v5.0 ULTIMATE · SERIES & PHOTO-TO-CINEMA STUDIO</span>
+            <span class="badge badge-gold">⚡ KEMET v6.0 EGYPTIAN VOICE & SMART STUDIO</span>
             <h2 style="margin:5px 0 3px">اكتب فكرة المسلسل، أو ارفع حزمة برومبت مضغوطة (ZIP)، أو أنتج بالصور فقط!</h2>
           </div>
           <span class="badge badge-teal">الموسم ${PROJECT.seasonNumber || 1} · الحلقة ${PROJECT.episodeNumber || 1}</span>

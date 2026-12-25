@@ -40,31 +40,31 @@
 
   const NARRATORS = [
     // 12 راوي مصري رجالي
-    { id: "N_M01", name: "🎙️ راوي وثائقي فخم (صوت عميق)", gender: "male", voiceId: "M16", sample: "في قلب مصر… كل صورة وراها حكاية تستاهل تتسمع!" },
-    { id: "N_M02", name: "🔥 حكواتي شعبي مصري درامي", gender: "male", voiceId: "M01", sample: "اسمع بقى الحكاية دي من أولها… عشان اللي جاي هيفاجئك!" },
-    { id: "N_M03", name: "🏜️ راوي صعيدي أصيل وهيبة", gender: "male", voiceId: "M02", sample: "يا ولدي… التاريخ ما بينساش أبدًا، والكلمة ليها تمنها!" },
-    { id: "N_M04", name: "⚡ مذيع إعلانات وبرومو حماسي", gender: "male", voiceId: "M08", sample: "استعد لأقوى تجربة… عرض حصري مش هيتكرر تاني!" },
-    { id: "N_M05", name: "👻 راوي رعب وغموض وتحقيقات", gender: "male", voiceId: "M15", sample: "الساعة كانت تلاتة الفجر… والباب اتفتح لوحده من غير صوت!" },
-    { id: "N_M06", name: "📰 مذيع نشرة أخبار وتقارير عاجلة", gender: "male", voiceId: "M05", sample: "تطورات عاجلة ومتسارعة نرصدها لكم الآن بالصوت والصورة." },
-    { id: "N_M07", name: "😂 شاب مصري كوميدي وساخر", gender: "male", voiceId: "M07", sample: "تخيّل تصحى الصبح تلاقي الدنيا كلها مقلوبة بالشكل ده!" },
-    { id: "N_M08", name: "👑 راوي تاريخي فرعوني ملحمي", gender: "male", voiceId: "M19", sample: "منذ آلاف السنين، شيّد أجدادنا معجزة حيّرت العالم كله!" },
-    { id: "N_M09", name: "💔 صوت إنساني دافئ وحنين", gender: "male", voiceId: "M09", sample: "أحيانًا لحظة واحدة بسيطة بتغيّر مصير إنسان للأبد…" },
-    { id: "N_M10", name: "🏙️ شاب قاهري ستوري وتيك توك", gender: "male", voiceId: "M03", sample: "لو عاوز تعرف السر الحقيقي ورا الموضوع ده، كمل الفيديو للآخر!" },
-    { id: "N_M11", name: "🕌 راوي روحاني هادئ ومؤثر", gender: "male", voiceId: "M18", sample: "وتبقى الحكمة نورًا يهدي القلوب في أصعب اللحظات." },
-    { id: "N_M12", name: "🚔 محقق جنائي حازم", gender: "male", voiceId: "M06", sample: "الدليل الوحيد كان قدام عيون الكل… بس محدش أخد باله منه!" },
+    { id: "N_M01", name: "🎙️ راوي وثائقي فخم (صوت عميق)", gender: "male", voiceId: "M16", egyptianVoice: "shakir", sample: "في قلب مصر… كل صورة وراها حكاية تستاهل تتسمع!" },
+    { id: "N_M02", name: "🔥 حكواتي شعبي مصري درامي", gender: "male", voiceId: "M01", egyptianVoice: "alley_teacher", sample: "اسمع بقى الحكاية دي من أولها… عشان اللي جاي هيفاجئك!" },
+    { id: "N_M03", name: "🏜️ راوي صعيدي أصيل وهيبة", gender: "male", voiceId: "M02", egyptianVoice: "saidi_narrator", sample: "يا ولدي… التاريخ ما بينساش أبدًا، والكلمة ليها تمنها!" },
+    { id: "N_M04", name: "⚡ مذيع إعلانات وبرومو حماسي", gender: "male", voiceId: "M08", egyptianVoice: "news_anchor", sample: "استعد لأقوى تجربة… عرض حصري مش هيتكرر تاني!" },
+    { id: "N_M05", name: "👻 راوي رعب وغموض وتحقيقات", gender: "male", voiceId: "M15", egyptianVoice: "horror_narrator", sample: "الساعة كانت تلاتة الفجر… والباب اتفتح لوحده من غير صوت!" },
+    { id: "N_M06", name: "📰 مذيع نشرة أخبار وتقارير عاجلة", gender: "male", voiceId: "M05", egyptianVoice: "news_anchor", sample: "تطورات عاجلة ومتسارعة نرصدها لكم الآن بالصوت والصورة." },
+    { id: "N_M07", name: "😂 شاب مصري كوميدي وساخر", gender: "male", voiceId: "M07", egyptianVoice: "comic", sample: "تخيّل تصحى الصبح تلاقي الدنيا كلها مقلوبة بالشكل ده!" },
+    { id: "N_M08", name: "👑 راوي تاريخي فرعوني ملحمي", gender: "male", voiceId: "M19", egyptianVoice: "old_storyteller", sample: "منذ آلاف السنين، شيّد أجدادنا معجزة حيّرت العالم كله!" },
+    { id: "N_M09", name: "💔 صوت إنساني دافئ وحنين", gender: "male", voiceId: "M09", egyptianVoice: "shakir", sample: "أحيانًا لحظة واحدة بسيطة بتغيّر مصير إنسان للأبد…" },
+    { id: "N_M10", name: "🏙️ شاب قاهري ستوري وتيك توك", gender: "male", voiceId: "M03", egyptianVoice: "comic", sample: "لو عاوز تعرف السر الحقيقي ورا الموضوع ده، كمل الفيديو للآخر!" },
+    { id: "N_M11", name: "🕌 راوي روحاني هادئ ومؤثر", gender: "male", voiceId: "M18", egyptianVoice: "old_storyteller", sample: "وتبقى الحكمة نورًا يهدي القلوب في أصعب اللحظات." },
+    { id: "N_M12", name: "🚔 محقق جنائي حازم", gender: "male", voiceId: "M06", egyptianVoice: "villain", sample: "الدليل الوحيد كان قدام عيون الكل… بس محدش أخد باله منه!" },
     // 12 راوية مصرية نسائية
-    { id: "N_F01", name: "✨ راوية وثائقية دافئة ومثقفة", gender: "female", voiceId: "F01", sample: "رحلة بصرية ساحرة بتكشف تفاصيل عمرك ما شفتها قبل كده." },
-    { id: "N_F02", name: "💔 صوت نسائي عاطفي مؤثر جدًا", gender: "female", voiceId: "F09", sample: "وفي وسط كل الزحمة دي… كانت لسه بتحلم ببداية جديدة." },
-    { id: "N_F03", name: "⚡ مذيعة إعلانات سوشيال وريلز", gender: "female", voiceId: "F06", sample: "أخيرًا وصلت التجربة اللي الكل كان مستنيها — شوف التفاصيل!" },
-    { id: "N_F04", name: "🔥 راوية دراما رمضان قوية", gender: "female", voiceId: "F02", sample: "الحقيقة ما بتستخباش للأبد… والنهارده كل الأقنعة هتقع!" },
-    { id: "N_F05", name: "👵 حكايات جدّة وحنّية صعيدية", gender: "female", voiceId: "F03", sample: "تعالى يا ضنايا أحكيلك حكاية من أيام زمان والبركة." },
-    { id: "N_F06", name: "👻 راوية غموض وتشويق هامس", gender: "female", voiceId: "F15", sample: "كلهم قالوا إنها مجرد أسطورة… لحد الليلة اللي سمعوا فيها الصوت!" },
-    { id: "N_F07", name: "📰 مذيعة تقارير وتحقيقات", gender: "female", voiceId: "F10", sample: "في تقريرنا النهارده، بنكشف بالأرقام والصور القصة الكاملة." },
-    { id: "N_F08", name: "😂 بنت مصرية مرحة لريلز كوميدي", gender: "female", voiceId: "F07", sample: "بصراحة بقى… الموقف ده حصل معانا كلنا ومحدش يقدر ينكر!" },
-    { id: "N_F09", name: "🌸 صوت شاعري هادئ للخواطر", gender: "female", voiceId: "F12", sample: "في بعض الذكريات بتفضل عايشة جوانا زي النور اللي ما بينطفيش." },
-    { id: "N_F10", name: "🎓 صوت تعليمي واضح للشرح", gender: "female", voiceId: "F14", sample: "في تلات خطوات بسيطة جدًا، هتفهم الموضوع كامل من غير تعقيد." },
-    { id: "N_F11", name: "👑 راوية قصص تاريخية وملكات", gender: "female", voiceId: "F18", sample: "كانت ملكة استثنائية صنعت مجدًا حفر اسمه على جدران المعابد." },
-    { id: "N_F12", name: "💪 ست مصرية جدعة وحماسية", gender: "female", voiceId: "F04", sample: "ما تستسلمش أبدًا… خطوة واحدة صح كفيلة تغيّر حياتك كلها!" },
+    { id: "N_F01", name: "✨ راوية وثائقية دافئة ومثقفة", gender: "female", voiceId: "F01", egyptianVoice: "salma", sample: "رحلة بصرية ساحرة بتكشف تفاصيل عمرك ما شفتها قبل كده." },
+    { id: "N_F02", name: "💔 صوت نسائي عاطفي مؤثر جدًا", gender: "female", voiceId: "F09", egyptianVoice: "romantic", sample: "وفي وسط كل الزحمة دي… كانت لسه بتحلم ببداية جديدة." },
+    { id: "N_F03", name: "⚡ مذيعة إعلانات سوشيال وريلز", gender: "female", voiceId: "F06", egyptianVoice: "alex_girl", sample: "أخيرًا وصلت التجربة اللي الكل كان مستنيها — شوف التفاصيل!" },
+    { id: "N_F04", name: "🔥 راوية دراما رمضان قوية", gender: "female", voiceId: "F02", egyptianVoice: "egyptian_mother", sample: "الحقيقة ما بتستخباش للأبد… والنهارده كل الأقنعة هتقع!" },
+    { id: "N_F05", name: "👵 حكايات جدّة وحنّية صعيدية", gender: "female", voiceId: "F03", egyptianVoice: "egyptian_mother", sample: "تعالى يا ضنايا أحكيلك حكاية من أيام زمان والبركة." },
+    { id: "N_F06", name: "👻 راوية غموض وتشويق هامس", gender: "female", voiceId: "F15", egyptianVoice: "horror_narrator", sample: "كلهم قالوا إنها مجرد أسطورة… لحد الليلة اللي سمعوا فيها الصوت!" },
+    { id: "N_F07", name: "📰 مذيعة تقارير وتحقيقات", gender: "female", voiceId: "F10", egyptianVoice: "salma", sample: "في تقريرنا النهارده، بنكشف بالأرقام والصور القصة الكاملة." },
+    { id: "N_F08", name: "😂 بنت مصرية مرحة لريلز كوميدي", gender: "female", voiceId: "F07", egyptianVoice: "alex_girl", sample: "بصراحة بقى… الموقف ده حصل معانا كلنا ومحدش يقدر ينكر!" },
+    { id: "N_F09", name: "🌸 صوت شاعري هادئ للخواطر", gender: "female", voiceId: "F12", egyptianVoice: "romantic", sample: "في بعض الذكريات بتفضل عايشة جوانا زي النور اللي ما بينطفيش." },
+    { id: "N_F10", name: "🎓 صوت تعليمي واضح للشرح", gender: "female", voiceId: "F14", egyptianVoice: "salma", sample: "في تلات خطوات بسيطة جدًا، هتفهم الموضوع كامل من غير تعقيد." },
+    { id: "N_F11", name: "👑 راوية قصص تاريخية وملكات", gender: "female", voiceId: "F18", egyptianVoice: "salma", sample: "كانت ملكة استثنائية صنعت مجدًا حفر اسمه على جدران المعابد." },
+    { id: "N_F12", name: "💪 ست مصرية جدعة وحماسية", gender: "female", voiceId: "F04", egyptianVoice: "egyptian_mother", sample: "ما تستسلمش أبدًا… خطوة واحدة صح كفيلة تغيّر حياتك كلها!" },
   ];
 
   const EMOTIONS = [
@@ -376,20 +376,31 @@
     ctx.direction = "rtl";
     ctx.textAlign = "center";
 
-    // Headline pill if present
+    // Headline pill if present — auto-wraps & auto-fits (ZERO clipping!)
     if (headline && anim !== "epic_center" && anim !== "news_ticker") {
-      const hSize = Math.round(h * 0.040 * mul);
+      let hSize = Math.round(h * 0.038 * mul);
       ctx.font = `900 ${hSize}px "${font}", Cairo, sans-serif`;
-      const hw = Math.min(w * 0.82, ctx.measureText(headline).width + 34);
-      const hy = proj.textPos === "top" ? h * 0.11 : h * 0.13;
+      let hLines = wrapArabic(ctx, headline, w * 0.80);
+      if (hLines.length > 2) {
+        hSize = Math.round(h * 0.031 * mul);
+        ctx.font = `900 ${hSize}px "${font}", Cairo, sans-serif`;
+        hLines = wrapArabic(ctx, headline, w * 0.84);
+      }
+      const maxLw = Math.max(...hLines.map((ln) => ctx.measureText(ln).width), 80);
+      const hw = Math.min(w * 0.90, maxLw + 36);
+      const lineH = Math.round(hSize * 1.28);
+      const boxH = hLines.length * lineH + 14;
+      const topY = proj.textPos === "top" ? h * 0.075 : h * 0.085;
       const enter = Math.min(1, elapsedSec / 0.35);
       ctx.globalAlpha = enter;
-      ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
-      ctx.fillRect((w - hw) / 2, hy - hSize * 0.85, hw, hSize * 1.25);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+      ctx.fillRect((w - hw) / 2, topY, hw, boxH);
       ctx.fillStyle = accent;
-      ctx.fillRect((w - hw) / 2, hy - hSize * 0.85, 5, hSize * 1.25);
+      ctx.fillRect((w - hw) / 2, topY, 5, boxH);
       ctx.fillStyle = accent;
-      ctx.fillText(headline, w / 2, hy);
+      hLines.slice(0, 3).forEach((ln, li) => {
+        ctx.fillText(ln, w / 2, topY + hSize + 4 + li * lineH, w * 0.86);
+      });
       ctx.globalAlpha = 1;
     }
 
@@ -587,7 +598,17 @@
       });
     }
 
-    if (lightId === "golden_sunset") {
+    if (lightId === "night_moon") {
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.35, w * 0.08, w * 0.5, h * 0.5, w * 0.72);
+      g.addColorStop(0, "rgba(15, 23, 52, 0.28)");
+      g.addColorStop(0.65, "rgba(6, 11, 28, 0.52)");
+      g.addColorStop(1, "rgba(2, 4, 12, 0.78)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    } else if (lightId === "dawn_gold") {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "rgba(253,224,171,0.20)"); g.addColorStop(0.55, "rgba(125,211,252,0.08)"); g.addColorStop(1, "rgba(15,23,42,0.10)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    } else if (lightId === "golden_sunset") {
       const g = ctx.createLinearGradient(0, 0, w, h);
       g.addColorStop(0, "rgba(245,158,11,0.22)"); g.addColorStop(1, "rgba(15,23,42,0.12)");
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -619,15 +640,16 @@
   }
 
   function computeCamera(camId, elapsed, energy) {
-    let zoom = 1.04, panX = 0, panY = 0;
-    if (camId === "zoom_in") zoom = 1.02 + Math.min(0.18, elapsed * 0.032);
-    else if (camId === "zoom_out") zoom = Math.max(1.01, 1.20 - elapsed * 0.032);
-    else if (camId === "pan_left") { zoom = 1.16; panX = -Math.min(55, elapsed * 14); }
-    else if (camId === "pan_right") { zoom = 1.16; panX = Math.min(55, elapsed * 14); }
-    else if (camId === "dolly_punch") zoom = 1.06 + Math.min(0.24, Math.pow(elapsed * 0.35, 1.4) * 0.18);
-    else if (camId === "shake") { zoom = 1.12; panX = Math.sin(elapsed * 14) * 5; panY = Math.cos(elapsed * 11) * 4; }
-    else if (camId === "tilt_rise") { zoom = 1.14; panY = -Math.min(45, elapsed * 11); }
-    else if (camId === "pulse") { zoom = 1.04 + energy * 0.10 + Math.sin(elapsed * 4) * 0.015; }
+    let zoom = 1.03 + Math.min(0.14, elapsed * 0.022), panX = 0, panY = 0;
+    if (camId === "zoom_in" || camId === "slow_zoom_in") { zoom = 1.01 + Math.min(0.20, elapsed * 0.030); panY = -Math.min(14, elapsed * 2); }
+    else if (camId === "zoom_out") { zoom = Math.max(1.01, 1.22 - elapsed * 0.030); }
+    else if (camId === "pan_left") { zoom = 1.18; panX = 32 - Math.min(96, elapsed * 16); }
+    else if (camId === "pan_right") { zoom = 1.18; panX = -32 + Math.min(96, elapsed * 16); }
+    else if (camId === "dolly_punch" || camId === "dolly_dramatic") { zoom = 1.04 + Math.min(0.26, Math.pow(elapsed * 0.36, 1.35) * 0.20); }
+    else if (camId === "shake" || camId === "handheld_action") { zoom = 1.12; panX = Math.sin(elapsed * 9) * 6; panY = Math.cos(elapsed * 7) * 4; }
+    else if (camId === "tilt_rise") { zoom = 1.16; panY = 20 - Math.min(60, elapsed * 10); }
+    else if (camId === "pulse") { zoom = 1.04 + energy * 0.09 + Math.sin(elapsed * 3.5) * 0.015; }
+    else if (camId === "static") { zoom = 1.02; }
     return { zoom, panX, panY };
   }
 
@@ -804,10 +826,10 @@
         const vs = canvas.captureStream(25);
         const as = window.KEMET_AUDIO?.getOutputStream?.();
         const comb = new MediaStream([...vs.getVideoTracks(), ...(as ? as.getAudioTracks() : [])]);
-        const cands = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+        const cands = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm"];
         recMime = cands.find((m) => MediaRecorder.isTypeSupported(m)) || "";
         recExt = recMime.includes("mp4") ? "mp4" : "webm";
-        recorder = recMime ? new MediaRecorder(comb, { mimeType: recMime, videoBitsPerSecond: 4000000 }) : new MediaRecorder(comb);
+        recorder = recMime ? new MediaRecorder(comb, { mimeType: recMime, videoBitsPerSecond: 1500000 }) : new MediaRecorder(comb);
         recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
         recorder.start(300);
       } catch (_) {}
@@ -848,7 +870,10 @@
       const narr = resolveSlideNarrator(proj, slide, si);
       const emo = EMOTIONS.find((e) => e.id === slide.emotion) || EMOTIONS[0];
       const lut = (window.KEMET_CATALOG?.COLOR_LUTS || []).find((l) => l.id === slide.lut);
-      const estSec = Math.max(2.5, Math.min(9, (slide.narration || "").length / 13));
+      const plannedSec = Number(slide.durationSec || slide.duration_sec || 0);
+      const estSec = plannedSec > 0
+        ? Math.max(2, Math.min(30, plannedSec))
+        : Math.max(2.5, Math.min(9, (slide.narration || "").length / 13));
 
       onStatus?.(`🎬 شريحة ${si + 1}/${slides.length}: ${slide.headline || "مشهد بالصور"} (${narr.name})`);
       onProgress?.(Math.round(((si + 0.5) / Math.max(1, slides.length + (proj.showOutro ? 1 : 0))) * 100));
@@ -856,8 +881,9 @@
 
       const t0 = performance.now();
       let speaking = true;
+      const transMode = proj.transition || "crossfade";
 
-      const loop = () => {
+      const drawSlideFrame = () => {
         if (!playingPhoto || !speaking) return;
         tick++;
         const elapsed = (performance.now() - t0) / 1000;
@@ -866,26 +892,27 @@
 
         ctx.fillStyle = "#060913"; ctx.fillRect(0, 0, w, h);
 
-        const trP = Math.min(1, elapsed / 0.45);
+        const trP = Math.min(1, elapsed / 0.85);
+        const smoothP = trP * trP * (3 - 2 * trP); // cinematic smoothstep
         ctx.save();
         if (lut?.filter) ctx.filter = lut.filter;
-        if (prevImg && trP < 1 && proj.transition === "crossfade") {
-          ctx.globalAlpha = 1 - trP;
-          drawCoverImg(ctx, prevImg, w, h, 1.12, 0, 0);
-          ctx.globalAlpha = trP;
+        if (prevImg && trP < 1 && (transMode === "crossfade" || !transMode)) {
+          ctx.globalAlpha = 1 - smoothP;
+          drawCoverImg(ctx, prevImg, w, h, 1.14, 0, 0);
+          ctx.globalAlpha = smoothP;
         }
         if (img) {
-          const zMul = proj.transition === "zoom_punch" && trP < 1 ? 1 + (1 - trP) * 0.35 : 1;
-          if (proj.transition === "wipe_right" && trP < 1) {
-            ctx.beginPath(); ctx.rect(0, 0, w * trP, h); ctx.clip();
+          const zMul = transMode === "zoom_punch" && trP < 1 ? 1 + (1 - smoothP) * 0.28 : 1;
+          if (transMode === "wipe_right" && trP < 1) {
+            ctx.beginPath(); ctx.rect(0, 0, w * smoothP, h); ctx.clip();
           }
           drawCoverImg(ctx, img, w, h, cam.zoom * zMul, cam.panX, cam.panY);
         }
         ctx.restore();
 
-        if (trP < 1 && proj.transition === "fade_black") {
-          ctx.fillStyle = `rgba(0,0,0,${1 - trP})`; ctx.fillRect(0, 0, w, h);
-        } else if (trP < 0.6 && proj.transition === "flash_white") {
+        if (trP < 1 && transMode === "fade_black") {
+          ctx.fillStyle = `rgba(0,0,0,${1 - smoothP})`; ctx.fillRect(0, 0, w, h);
+        } else if (trP < 0.6 && transMode === "flash_white") {
           ctx.fillStyle = `rgba(255,255,255,${1 - trP / 0.6})`; ctx.fillRect(0, 0, w, h);
         }
 
@@ -894,7 +921,6 @@
           const lh = Math.round(h * 0.055);
           ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, w, lh); ctx.fillRect(0, h - lh, w, lh);
         }
-        // Dual-Narrator active speaker pill in top-right when dual mode or per-slide override active
         if (proj.dualNarratorMode || slide.narratorId) {
           ctx.save();
           ctx.fillStyle = narr.gender === "female" ? "rgba(157, 23, 77, 0.82)" : "rgba(15, 118, 110, 0.82)";
@@ -910,17 +936,33 @@
         if (proj.showVisualizer) drawAudioVisualizer(ctx, w, h, energy, proj.accentColor || "#F59E0B", tick);
         drawKineticArabicText(ctx, proj, slide, w, h, elapsed, estSec, energy);
         drawWatermark(ctx, wm, wmImg, w, h, tick);
+      };
 
+      const loop = () => {
+        if (!playingPhoto || !speaking) return;
+        drawSlideFrame();
         photoRaf = requestAnimationFrame(loop);
       };
       photoRaf = requestAnimationFrame(loop);
+      // Background-tab fallback keeps 25fps frames flowing during export so MediaRecorder NEVER stalls at 85%!
+      const bgTimer = recordVideo ? setInterval(() => { if (document.hidden && playingPhoto && speaking) drawSlideFrame(); }, 40) : null;
 
       const prevSpeed = window.KEMET_AUDIO?.getMix?.().speed || 1.0;
       window.KEMET_AUDIO?.setMix?.({ speed: emo.rateMul });
-      await window.KEMET_AUDIO?.speakCharacterLine?.(slide.narration || slide.headline || "", narr.voiceId, emo.acoustic || "normal", "", "photo_movie");
+      const lineToSpeak = [slide.narration, slide.dialogue].filter(Boolean).join(" ") || slide.headline || "";
+      const hardCapMs = Math.max(estSec + 9, 16) * 1000;
+      await Promise.race([
+        window.KEMET_AUDIO?.speakCharacterLine?.(lineToSpeak, slide.voiceCloneId || narr.voiceId, emo.acoustic || "normal", slide.recordedAudioUrl || "", "photo_movie", narr.egyptianVoice || "", slide.emotion || ""),
+        new Promise((r) => setTimeout(r, hardCapMs)),
+      ]);
       window.KEMET_AUDIO?.setMix?.({ speed: prevSpeed });
+      if (plannedSec > 0 && playingPhoto) {
+        const remainMs = Math.round(estSec * 1000 - (performance.now() - t0));
+        if (remainMs > 60) await new Promise((r) => setTimeout(r, remainMs));
+      }
 
       speaking = false;
+      if (bgTimer) clearInterval(bgTimer);
       if (photoRaf) { cancelAnimationFrame(photoRaf); photoRaf = null; }
     }
 
@@ -929,20 +971,29 @@
       onStatus?.("🔔 خاتمة القناة (لايك واشتراك متحرك)...");
       const o0 = performance.now();
       let outroActive = true;
-      const oLoop = () => {
+      const drawOutro = () => {
         if (!playingPhoto || !outroActive) return;
         tick++;
         const p = Math.min(1, (performance.now() - o0) / 2800);
         renderOutroCardFrame(ctx, proj, wmImg, w, h, p, tick);
+      };
+      const oLoop = () => {
+        if (!playingPhoto || !outroActive) return;
+        drawOutro();
         photoRaf = requestAnimationFrame(oLoop);
       };
       photoRaf = requestAnimationFrame(oLoop);
+      const oBg = recordVideo ? setInterval(() => { if (document.hidden && playingPhoto && outroActive) drawOutro(); }, 40) : null;
       const mainNarr = NARRATORS.find((n) => n.id === proj.narratorId) || NARRATORS[0];
       if (proj.outroSpoken && proj.outroSpoken.trim()) {
-        await window.KEMET_AUDIO?.speakCharacterLine?.(proj.outroSpoken, mainNarr.voiceId, "normal", "", "photo_outro");
+        await Promise.race([
+          window.KEMET_AUDIO?.speakCharacterLine?.(proj.outroSpoken, mainNarr.voiceId, "normal", "", "photo_outro", mainNarr.egyptianVoice || "", ""),
+          new Promise((r) => setTimeout(r, 9000)),
+        ]);
       } else {
         await new Promise((r) => setTimeout(r, 2400));
       }
+      if (oBg) clearInterval(oBg);
       outroActive = false;
       if (photoRaf) { cancelAnimationFrame(photoRaf); photoRaf = null; }
     }

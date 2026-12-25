@@ -1,18 +1,19 @@
-const CACHE = "kemet-cinema-v20261225c21";
+const CACHE = "kemet-cinema-v20261225c22";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261225c21",
-  "./js/cinema-catalog.js?v=20261225c21",
-  "./js/cinema-accounts.js?v=20261225c21",
-  "./js/cinema-zip.js?v=20261225c21",
-  "./js/cinema-audio.js?v=20261225c21",
-  "./js/cinema-season.js?v=20261225c21",
-  "./js/cinema-timeline.js?v=20261225c21",
-  "./js/cinema-photo-studio.js?v=20261225c21",
-  "./js/cinema-engine.js?v=20261225c21",
-  "./js/cinema-v5-ui.js?v=20261225c21",
-  "./js/app.js?v=20261225c21",
+  "./styles.css?v=20261225c22",
+  "./js/cinema-catalog.js?v=20261225c22",
+  "./js/cinema-accounts.js?v=20261225c22",
+  "./js/cinema-voice-studio.js?v=20261225c22",
+  "./js/cinema-zip.js?v=20261225c22",
+  "./js/cinema-audio.js?v=20261225c22",
+  "./js/cinema-season.js?v=20261225c22",
+  "./js/cinema-timeline.js?v=20261225c22",
+  "./js/cinema-photo-studio.js?v=20261225c22",
+  "./js/cinema-engine.js?v=20261225c22",
+  "./js/cinema-v5-ui.js?v=20261225c22",
+  "./js/app.js?v=20261225c22",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./assets/cast/mansour.jpg",
@@ -24,7 +25,8 @@ const ASSETS = [
   "./assets/locations/dawwar_sunset.jpg",
   "./assets/locations/lantern_courtyard.jpg",
   "./assets/locations/nile_sunset.jpg",
-  "./assets/locations/cairo_night.jpg"
+  "./assets/locations/cairo_night.jpg",
+  "./assets/locations/wooden_door_night.jpg"
 ];
 
 self.addEventListener("install", (e) => {

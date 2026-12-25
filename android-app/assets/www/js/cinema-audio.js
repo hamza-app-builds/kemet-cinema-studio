@@ -254,18 +254,77 @@
   }
 
   /* =========================================================================
-   * SPEAK LINE WITH LOCKED CHARACTER VOICE (M01–F20) + ACOUSTIC ENVIRONMENT
+   * SPEAK LINE WITH LOCKED CHARACTER VOICE + SILENCE TRIM & HANG GUARD v6.0
+   * - Trims leading/trailing silence and caps abnormal WAV length (fixes 49s TTS freeze!)
+   * - Caches decoded AudioBuffers per line+voice (0 extra wait/quota on replay/export)
+   * - 12s AbortSignal.timeout on /api/tts so export NEVER hangs at 85%
+   * - Applies Egyptian Pronunciation Dictionary & Word-Synced SFX
    * ========================================================================= */
-  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "") {
+  const ttsBufferCache = new Map();
+  let wordSfxTimers = [];
+
+  function clearWordSfxTimers() {
+    wordSfxTimers.forEach((t) => clearTimeout(t));
+    wordSfxTimers = [];
+  }
+
+  function scheduleWordSyncedSfx(text, totalMs) {
+    clearWordSfxTimers();
+    const s = String(text || "");
+    if (!s || totalMs < 400) return;
+    const cues = [
+      { re: /باب|خشب|خبط|طرق/i, sfx: "door_creak" },
+      { re: /مفتاح|قفل/i, sfx: "key_turn" },
+      { re: /جواب|ورق|رسالة/i, sfx: "paper_rustle" },
+      { re: /بحر|موج|شط/i, sfx: "sea_waves" },
+      { re: /رياح|هوا|عاصف/i, sfx: "wind_desert" },
+      { re: /خطوات|مشى|ماشي/i, sfx: "footsteps" },
+      { re: /رعد|برق/i, sfx: "thunder_clap" },
+      { re: /صوت غريب|رعب|خوف/i, sfx: "heartbeat" },
+    ];
+    for (const c of cues) {
+      const m = s.match(c.re);
+      if (m && typeof m.index === "number") {
+        const ratio = Math.max(0.08, Math.min(0.82, m.index / Math.max(1, s.length)));
+        wordSfxTimers.push(setTimeout(() => playSfx(c.sfx), Math.round(totalMs * ratio)));
+      }
+    }
+  }
+
+  function computeTrimmedWindow(audioBuffer, wordCount) {
+    const ch = audioBuffer.getChannelData(0);
+    const sr = audioBuffer.sampleRate || 24000;
+    const thresh = 0.012;
+    let startIdx = 0;
+    let endIdx = ch.length - 1;
+    while (startIdx < endIdx && Math.abs(ch[startIdx]) < thresh) startIdx++;
+    while (endIdx > startIdx && Math.abs(ch[endIdx]) < thresh) endIdx--;
+    const pad = Math.floor(sr * 0.14);
+    startIdx = Math.max(0, startIdx - pad);
+    endIdx = Math.min(ch.length, endIdx + pad);
+    const trimmedDur = Math.max(0.6, (endIdx - startIdx) / sr);
+    // Hard sanity cap so an abnormal 49s Gemini TTS WAV NEVER freezes a slide!
+    const maxReasonable = Math.max(6.5, Math.min(18, wordCount * 0.85 + 4.0));
+    const offsetSec = startIdx / sr;
+    const playSec = Math.min(trimmedDur, maxReasonable);
+    return { offsetSec, playSec };
+  }
+
+  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
     const ac = ensureAudio();
-    const clean = String(text || "").trim();
+    const rawClean = String(text || "").trim();
+    const clean = window.KEMET_VOICE_STUDIO?.applyPronunciationDict ? window.KEMET_VOICE_STUDIO.applyPronunciationDict(rawClean) : rawClean;
     if (!clean && !customAudioDataUrl) return { durationMs: 700 };
     if (tag) currentPlayingTag = tag;
+    const wordCount = Math.max(1, clean.split(/\s+/).filter(Boolean).length);
 
     const catalog = window.KEMET_CATALOG?.VOICES || [];
-    const vp = catalog.find((v) => v.id === voiceId) || catalog[0] || {
-      tts: "ar-eg-m", gender: "male", rate: 1.0, detune: 0, lowGain: 0, midGain: 0, highGain: 0, grit: 0,
-    };
+    const clonedVoice = String(voiceId || "").startsWith("CLONE_") ? window.KEMET_VOICE_STUDIO?.getClonedVoiceById?.(voiceId) : null;
+    const vp = clonedVoice
+      ? { id: clonedVoice.id, gender: clonedVoice.gender || "male", tts: clonedVoice.gender === "female" ? "ar-eg-f" : "ar-eg-m", rate: 1.0, detune: 0, lowGain: 1, midGain: 1, highGain: 0, grit: 0 }
+      : (catalog.find((v) => v.id === voiceId) || catalog[0] || {
+        tts: "ar-eg-m", gender: "male", rate: 1.0, detune: 0, lowGain: 0, midGain: 0, highGain: 0, grit: 0,
+      });
 
     const playBufferThroughDSP = (audioBuffer) => new Promise((resolve) => {
       const src = ac.createBufferSource();
@@ -318,16 +377,28 @@
 
       node.connect(dialogueBus);
       activeSources.push(src);
-      const estMs = Math.max(900, Math.round((audioBuffer.duration / src.playbackRate.value) * 1000));
-      src.onended = () => { if (tag && currentPlayingTag === tag) currentPlayingTag = ""; resolve({ durationMs: estMs }); };
-      src.start();
+      const { offsetSec, playSec } = computeTrimmedWindow(audioBuffer, wordCount);
+      const estMs = Math.max(900, Math.round((playSec / src.playbackRate.value) * 1000));
+      scheduleWordSyncedSfx(rawClean, estMs);
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearWordSfxTimers();
+        if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+        resolve({ durationMs: estMs, recordedInStream: true });
+      };
+      src.onended = done;
+      setTimeout(() => { try { src.stop(); } catch (_) {} done(); }, estMs + 700);
+      try { src.start(0, offsetSec, playSec); } catch (_) { src.start(); }
     });
 
     applyMusicDucking(true);
-    const finishSpeech = (dur) => {
+    const finishSpeech = (dur, rec = false) => {
       applyMusicDucking(false);
+      clearWordSfxTimers();
       if (tag && currentPlayingTag === tag) currentPlayingTag = "";
-      return { durationMs: dur };
+      return { durationMs: dur, recordedInStream: rec };
     };
 
     if (customAudioDataUrl && customAudioDataUrl.startsWith("data:audio")) {
@@ -336,8 +407,14 @@
         const ab = await resp.arrayBuffer();
         const decoded = await ac.decodeAudioData(ab);
         const res = await playBufferThroughDSP(decoded);
-        return finishSpeech(res.durationMs);
+        return finishSpeech(res.durationMs, true);
       } catch (_) {}
+    }
+
+    const cacheKey = `${voiceId}|${egyptianVoice}|${emotion}|${clean}`;
+    if (ttsBufferCache.has(cacheKey)) {
+      const res = await playBufferThroughDSP(ttsBufferCache.get(cacheKey));
+      return finishSpeech(res.durationMs, true);
     }
 
     // 1. Free Cloud GPU v3.0 Neural Egyptian TTS (/tts-egyptian) if connected!
@@ -347,6 +424,7 @@
         const r = await fetch(`${gpuUrl.replace(/\/$/, "")}/tts-egyptian`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
           body: JSON.stringify({
             text: clean.slice(0, 480),
             gender: vp.gender === "female" ? "female" : "male",
@@ -358,8 +436,9 @@
           const ab = await r.arrayBuffer();
           if (ab.byteLength > 400) {
             const decoded = await ac.decodeAudioData(ab);
+            ttsBufferCache.set(cacheKey, decoded);
             const res = await playBufferThroughDSP(decoded);
-            return finishSpeech(res.durationMs);
+            return finishSpeech(res.durationMs, true);
           }
         }
       } catch (_) {}
@@ -376,6 +455,7 @@
         if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
           const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
           syntheticTalkUntil = Date.now() + estMs + 1500;
+          scheduleWordSyncedSfx(rawClean, estMs);
           const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
           if (started) {
             return await new Promise((resolve) => {
@@ -385,7 +465,7 @@
                   done = true;
                   pendingNativeTts.delete(uttId);
                   syntheticTalkUntil = 0;
-                  resolve(finishSpeech(estMs));
+                  resolve(finishSpeech(estMs, false));
                 }
               };
               pendingNativeTts.set(uttId, finish);
@@ -396,17 +476,28 @@
       } catch (_) {}
     }
 
-    // 3. User's Cloudflare Worker /api/tts (Streams real Arabic MP3 directly into WebAudio + MP4 Export!)
+    // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts (12s timeout + silence trim + cache!)
     const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
     if (workerUrl) {
       try {
-        const res = await fetch(`${workerUrl}/api/tts?text=${encodeURIComponent(clean.slice(0, 200))}`);
+        const res = await fetch(`${workerUrl}/api/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
+          body: JSON.stringify({
+            text: clean.slice(0, 420),
+            voice: egyptianVoice || (vp.gender === "female" ? "salma" : "shakir"),
+            gender: vp.gender === "female" ? "female" : "male",
+            emotion,
+          }),
+        });
         if (res.ok) {
           const ab = await res.arrayBuffer();
           if (ab.byteLength > 400) {
             const decoded = await ac.decodeAudioData(ab);
+            ttsBufferCache.set(cacheKey, decoded);
             const out = await playBufferThroughDSP(decoded);
-            return finishSpeech(out.durationMs);
+            return finishSpeech(out.durationMs, true);
           }
         }
       } catch (_) {}
@@ -465,34 +556,37 @@
     }
 
     // 6. Online Arabic Audio Fallback when browser has zero local Arabic TTS voices!
+    // The MP3 is fetched and decoded into WebAudio so the narration is routed
+    // through the dialogue bus and therefore actually captured in exports.
+    // (A plain <audio> element plays to the speakers only and is missing
+    // from the recorded file.) Long lines are split into <=180-char chunks
+    // at sentence/word boundaries instead of being truncated.
     if (navigator.onLine) {
-      const playedOnline = await new Promise((resolve) => {
+      const chunks = [];
+      let rest = clean;
+      while (rest.length > 180) {
+        let cut = Math.max(rest.lastIndexOf("،", 180), rest.lastIndexOf(".", 180), rest.lastIndexOf(" ", 180));
+        if (cut < 60) cut = 180;
+        chunks.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) chunks.push(rest);
+      let playedAny = false;
+      for (const chunk of chunks) {
         try {
-          const audio = new Audio();
-          audio.referrerPolicy = "no-referrer";
-          audio.src = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(clean.slice(0, 190))}`;
-          audio.playbackRate = Math.max(0.8, Math.min(1.3, finalRate));
-          audio.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
-          activeAudioEl = audio;
-          syntheticTalkUntil = Date.now() + estMs + 1500;
-          let done = false;
-          const finish = (ok) => {
-            if (!done) {
-              done = true;
-              if (activeAudioEl === audio) activeAudioEl = null;
-              syntheticTalkUntil = 0;
-              resolve(ok);
-            }
-          };
-          audio.onended = () => finish(true);
-          audio.onerror = () => finish(false);
-          setTimeout(() => finish(false), estMs + 2500);
-          audio.play().catch(() => finish(false));
+          const res = await fetch(`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(chunk)}`);
+          if (!res.ok) break;
+          const ab = await res.arrayBuffer();
+          if (ab.byteLength <= 400) break;
+          const decoded = await ac.decodeAudioData(ab);
+          const out = await playBufferThroughDSP(decoded);
+          playedAny = true;
+          if (chunks.length === 1) return finishSpeech(out.durationMs);
         } catch (_) {
-          resolve(false);
+          break;
         }
-      });
-      if (playedOnline) return finishSpeech(estMs);
+      }
+      if (playedAny) return finishSpeech(estMs);
     }
 
     // Honest fallback: silent visual pacing (NEVER feed Arabic text to an English OS voice!)
@@ -528,6 +622,20 @@
     if (!sfxId || sfxId === "none") return;
     const ac = ensureAudio();
     const now = ac.currentTime;
+
+    if (sfxId === "footsteps") {
+      [0, 0.34, 0.68, 1.02].forEach((dt) => {
+        const n = makeNoise(ac, 0.08);
+        const bp = ac.createBiquadFilter();
+        bp.type = "bandpass"; bp.frequency.value = 320; bp.Q.value = 1.4;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.42, now + dt);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.08);
+        n.connect(bp); bp.connect(g); g.connect(sfxBus);
+        n.start(now + dt);
+      });
+      return;
+    }
 
     if (sfxId === "dramatic_boom") {
       const o = ac.createOscillator();
@@ -633,6 +741,75 @@
       o.connect(g); g.connect(sfxBus);
       activeSources.push(o);
       o.start(now); o.stop(now + 0.58);
+      return;
+    }
+
+    if (sfxId === "sea_waves") {
+      const dur = 2.6;
+      const n = makeNoise(ac, dur);
+      const f = ac.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(420, now);
+      f.frequency.linearRampToValueAtTime(760, now + 0.9);
+      f.frequency.linearRampToValueAtTime(380, now + dur);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.02, now);
+      g.gain.linearRampToValueAtTime(0.34, now + 0.8);
+      g.gain.linearRampToValueAtTime(0.10, now + 1.7);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(n);
+      n.start(now);
+      return;
+    }
+
+    if (sfxId === "key_turn") {
+      [0, 0.16, 0.34].forEach((off, i) => {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = "square";
+        o.frequency.setValueAtTime(i === 2 ? 1180 : 1760, now + off);
+        g.gain.setValueAtTime(0.10, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.07);
+        o.connect(g); g.connect(sfxBus);
+        activeSources.push(o);
+        o.start(now + off); o.stop(now + off + 0.09);
+      });
+      return;
+    }
+
+    if (sfxId === "door_creak") {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(140, now);
+      o.frequency.linearRampToValueAtTime(230, now + 0.55);
+      o.frequency.linearRampToValueAtTime(165, now + 1.05);
+      const f = ac.createBiquadFilter();
+      f.type = "bandpass"; f.frequency.value = 620; f.Q.value = 6;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.16, now + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+      o.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(o);
+      o.start(now); o.stop(now + 1.15);
+      return;
+    }
+
+    if (sfxId === "paper_rustle") {
+      const dur = 0.9;
+      const n = makeNoise(ac, dur);
+      const f = ac.createBiquadFilter();
+      f.type = "highpass"; f.frequency.value = 2400;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.02, now);
+      g.gain.linearRampToValueAtTime(0.20, now + 0.18);
+      g.gain.linearRampToValueAtTime(0.06, now + 0.45);
+      g.gain.linearRampToValueAtTime(0.16, now + 0.68);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(n);
+      n.start(now);
       return;
     }
 

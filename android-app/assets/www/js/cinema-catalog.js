@@ -326,6 +326,7 @@
     { id: "fire_flicker", name: "🔥 نور نار ومشاعل متذبذب على الوش" },
     { id: "lightning_flash", name: "⚡ وميض برق مفاجئ" },
     { id: "golden_sunset", name: "🌅 إضاءة غروب ذهبي متحرك" },
+    { id: "dawn_gold", name: "🌄 إضاءة فجر ذهبي هادئ" },
     { id: "neon_pulse", name: "🌃 نبض أضواء نيون ليلية" },
   ];
 
@@ -404,6 +405,10 @@
     { id: "comedy_boing", ico: "😂", name: "مؤثر كوميدي طريف" },
     { id: "wind_desert", ico: "🏜️", name: "رياح صحراء صعيدية" },
     { id: "camera_shutter", ico: "📸", name: "فلاش كاميرا / صحافة" },
+    { id: "sea_waves", ico: "🌊", name: "موج بحر هادئ" },
+    { id: "key_turn", ico: "🔑", name: "مفتاح في قفل قديم" },
+    { id: "door_creak", ico: "🚪", name: "صرير باب خشب" },
+    { id: "paper_rustle", ico: "📄", name: "حفيف ورق وجواب" },
   ];
 
   const MUSIC_MOODS = [

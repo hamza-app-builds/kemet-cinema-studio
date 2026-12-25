@@ -254,18 +254,77 @@
   }
 
   /* =========================================================================
-   * SPEAK LINE WITH LOCKED CHARACTER VOICE (M01–F20) + ACOUSTIC ENVIRONMENT
+   * SPEAK LINE WITH LOCKED CHARACTER VOICE + SILENCE TRIM & HANG GUARD v6.0
+   * - Trims leading/trailing silence and caps abnormal WAV length (fixes 49s TTS freeze!)
+   * - Caches decoded AudioBuffers per line+voice (0 extra wait/quota on replay/export)
+   * - 12s AbortSignal.timeout on /api/tts so export NEVER hangs at 85%
+   * - Applies Egyptian Pronunciation Dictionary & Word-Synced SFX
    * ========================================================================= */
+  const ttsBufferCache = new Map();
+  let wordSfxTimers = [];
+
+  function clearWordSfxTimers() {
+    wordSfxTimers.forEach((t) => clearTimeout(t));
+    wordSfxTimers = [];
+  }
+
+  function scheduleWordSyncedSfx(text, totalMs) {
+    clearWordSfxTimers();
+    const s = String(text || "");
+    if (!s || totalMs < 400) return;
+    const cues = [
+      { re: /باب|خشب|خبط|طرق/i, sfx: "door_creak" },
+      { re: /مفتاح|قفل/i, sfx: "key_turn" },
+      { re: /جواب|ورق|رسالة/i, sfx: "paper_rustle" },
+      { re: /بحر|موج|شط/i, sfx: "sea_waves" },
+      { re: /رياح|هوا|عاصف/i, sfx: "wind_desert" },
+      { re: /خطوات|مشى|ماشي/i, sfx: "footsteps" },
+      { re: /رعد|برق/i, sfx: "thunder_clap" },
+      { re: /صوت غريب|رعب|خوف/i, sfx: "heartbeat" },
+    ];
+    for (const c of cues) {
+      const m = s.match(c.re);
+      if (m && typeof m.index === "number") {
+        const ratio = Math.max(0.08, Math.min(0.82, m.index / Math.max(1, s.length)));
+        wordSfxTimers.push(setTimeout(() => playSfx(c.sfx), Math.round(totalMs * ratio)));
+      }
+    }
+  }
+
+  function computeTrimmedWindow(audioBuffer, wordCount) {
+    const ch = audioBuffer.getChannelData(0);
+    const sr = audioBuffer.sampleRate || 24000;
+    const thresh = 0.012;
+    let startIdx = 0;
+    let endIdx = ch.length - 1;
+    while (startIdx < endIdx && Math.abs(ch[startIdx]) < thresh) startIdx++;
+    while (endIdx > startIdx && Math.abs(ch[endIdx]) < thresh) endIdx--;
+    const pad = Math.floor(sr * 0.14);
+    startIdx = Math.max(0, startIdx - pad);
+    endIdx = Math.min(ch.length, endIdx + pad);
+    const trimmedDur = Math.max(0.6, (endIdx - startIdx) / sr);
+    // Hard sanity cap so an abnormal 49s Gemini TTS WAV NEVER freezes a slide!
+    const maxReasonable = Math.max(6.5, Math.min(18, wordCount * 0.85 + 4.0));
+    const offsetSec = startIdx / sr;
+    const playSec = Math.min(trimmedDur, maxReasonable);
+    return { offsetSec, playSec };
+  }
+
   async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
     const ac = ensureAudio();
-    const clean = String(text || "").trim();
+    const rawClean = String(text || "").trim();
+    const clean = window.KEMET_VOICE_STUDIO?.applyPronunciationDict ? window.KEMET_VOICE_STUDIO.applyPronunciationDict(rawClean) : rawClean;
     if (!clean && !customAudioDataUrl) return { durationMs: 700 };
     if (tag) currentPlayingTag = tag;
+    const wordCount = Math.max(1, clean.split(/\s+/).filter(Boolean).length);
 
     const catalog = window.KEMET_CATALOG?.VOICES || [];
-    const vp = catalog.find((v) => v.id === voiceId) || catalog[0] || {
-      tts: "ar-eg-m", gender: "male", rate: 1.0, detune: 0, lowGain: 0, midGain: 0, highGain: 0, grit: 0,
-    };
+    const clonedVoice = String(voiceId || "").startsWith("CLONE_") ? window.KEMET_VOICE_STUDIO?.getClonedVoiceById?.(voiceId) : null;
+    const vp = clonedVoice
+      ? { id: clonedVoice.id, gender: clonedVoice.gender || "male", tts: clonedVoice.gender === "female" ? "ar-eg-f" : "ar-eg-m", rate: 1.0, detune: 0, lowGain: 1, midGain: 1, highGain: 0, grit: 0 }
+      : (catalog.find((v) => v.id === voiceId) || catalog[0] || {
+        tts: "ar-eg-m", gender: "male", rate: 1.0, detune: 0, lowGain: 0, midGain: 0, highGain: 0, grit: 0,
+      });
 
     const playBufferThroughDSP = (audioBuffer) => new Promise((resolve) => {
       const src = ac.createBufferSource();
@@ -318,16 +377,28 @@
 
       node.connect(dialogueBus);
       activeSources.push(src);
-      const estMs = Math.max(900, Math.round((audioBuffer.duration / src.playbackRate.value) * 1000));
-      src.onended = () => { if (tag && currentPlayingTag === tag) currentPlayingTag = ""; resolve({ durationMs: estMs }); };
-      src.start();
+      const { offsetSec, playSec } = computeTrimmedWindow(audioBuffer, wordCount);
+      const estMs = Math.max(900, Math.round((playSec / src.playbackRate.value) * 1000));
+      scheduleWordSyncedSfx(rawClean, estMs);
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearWordSfxTimers();
+        if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+        resolve({ durationMs: estMs, recordedInStream: true });
+      };
+      src.onended = done;
+      setTimeout(() => { try { src.stop(); } catch (_) {} done(); }, estMs + 700);
+      try { src.start(0, offsetSec, playSec); } catch (_) { src.start(); }
     });
 
     applyMusicDucking(true);
-    const finishSpeech = (dur) => {
+    const finishSpeech = (dur, rec = false) => {
       applyMusicDucking(false);
+      clearWordSfxTimers();
       if (tag && currentPlayingTag === tag) currentPlayingTag = "";
-      return { durationMs: dur };
+      return { durationMs: dur, recordedInStream: rec };
     };
 
     if (customAudioDataUrl && customAudioDataUrl.startsWith("data:audio")) {
@@ -336,8 +407,14 @@
         const ab = await resp.arrayBuffer();
         const decoded = await ac.decodeAudioData(ab);
         const res = await playBufferThroughDSP(decoded);
-        return finishSpeech(res.durationMs);
+        return finishSpeech(res.durationMs, true);
       } catch (_) {}
+    }
+
+    const cacheKey = `${voiceId}|${egyptianVoice}|${emotion}|${clean}`;
+    if (ttsBufferCache.has(cacheKey)) {
+      const res = await playBufferThroughDSP(ttsBufferCache.get(cacheKey));
+      return finishSpeech(res.durationMs, true);
     }
 
     // 1. Free Cloud GPU v3.0 Neural Egyptian TTS (/tts-egyptian) if connected!
@@ -347,6 +424,7 @@
         const r = await fetch(`${gpuUrl.replace(/\/$/, "")}/tts-egyptian`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
           body: JSON.stringify({
             text: clean.slice(0, 480),
             gender: vp.gender === "female" ? "female" : "male",
@@ -358,8 +436,9 @@
           const ab = await r.arrayBuffer();
           if (ab.byteLength > 400) {
             const decoded = await ac.decodeAudioData(ab);
+            ttsBufferCache.set(cacheKey, decoded);
             const res = await playBufferThroughDSP(decoded);
-            return finishSpeech(res.durationMs);
+            return finishSpeech(res.durationMs, true);
           }
         }
       } catch (_) {}
@@ -376,6 +455,7 @@
         if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
           const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
           syntheticTalkUntil = Date.now() + estMs + 1500;
+          scheduleWordSyncedSfx(rawClean, estMs);
           const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
           if (started) {
             return await new Promise((resolve) => {
@@ -385,7 +465,7 @@
                   done = true;
                   pendingNativeTts.delete(uttId);
                   syntheticTalkUntil = 0;
-                  resolve(finishSpeech(estMs));
+                  resolve(finishSpeech(estMs, false));
                 }
               };
               pendingNativeTts.set(uttId, finish);
@@ -396,23 +476,28 @@
       } catch (_) {}
     }
 
-    // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts
-    // Real Egyptian-dialect persona (Salma/Shakir/Saidi/mother/...) performed
-    // by Gemini TTS, decoded into WebAudio so it is captured in exports.
+    // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts (12s timeout + silence trim + cache!)
     const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
     if (workerUrl) {
       try {
         const res = await fetch(`${workerUrl}/api/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: clean.slice(0, 600), voice: egyptianVoice || (vp.gender === "female" ? "salma" : "shakir"), emotion }),
+          signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
+          body: JSON.stringify({
+            text: clean.slice(0, 420),
+            voice: egyptianVoice || (vp.gender === "female" ? "salma" : "shakir"),
+            gender: vp.gender === "female" ? "female" : "male",
+            emotion,
+          }),
         });
         if (res.ok) {
           const ab = await res.arrayBuffer();
           if (ab.byteLength > 400) {
             const decoded = await ac.decodeAudioData(ab);
+            ttsBufferCache.set(cacheKey, decoded);
             const out = await playBufferThroughDSP(decoded);
-            return finishSpeech(out.durationMs);
+            return finishSpeech(out.durationMs, true);
           }
         }
       } catch (_) {}
@@ -537,6 +622,20 @@
     if (!sfxId || sfxId === "none") return;
     const ac = ensureAudio();
     const now = ac.currentTime;
+
+    if (sfxId === "footsteps") {
+      [0, 0.34, 0.68, 1.02].forEach((dt) => {
+        const n = makeNoise(ac, 0.08);
+        const bp = ac.createBiquadFilter();
+        bp.type = "bandpass"; bp.frequency.value = 320; bp.Q.value = 1.4;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.42, now + dt);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.08);
+        n.connect(bp); bp.connect(g); g.connect(sfxBus);
+        n.start(now + dt);
+      });
+      return;
+    }
 
     if (sfxId === "dramatic_boom") {
       const o = ac.createOscillator();

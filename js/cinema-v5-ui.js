@@ -57,6 +57,7 @@
       }
     }
     if (adminBtn) {
+      adminBtn.classList.toggle("hidden", !acc.isCurrentAdmin());
       adminBtn.classList.toggle("active", acc.isCurrentAdmin());
     }
     // Global Admin Announcement Banner
@@ -182,6 +183,8 @@
       window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: true, mode: "image", src: parsed.watermarkDataUrl });
     } else if (plan.watermarkText) {
       window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: true, mode: "text", text: String(plan.watermarkText) });
+    } else {
+      window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: false });
     }
 
     const zipImgs = parsed.slideImages || [];
@@ -1082,7 +1085,12 @@
           proj.musicMood = plan.musicMood || proj.musicMood || "sad_ney";
           proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
           const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
-          const mgrNarr=document.getElementById("mgrNarrator")?.value; proj.narratorId = mgrNarr==="female" ? "N_F01" : mgrNarr==="male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01"); proj.aspect = document.getElementById("mgrAspect")?.value || "16:9";
+          const mgrNarr = document.getElementById("mgrNarrator")?.value;
+          proj.narratorId = mgrNarr === "female" ? "N_F01" : mgrNarr === "male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01");
+          const chosenAspect = document.getElementById("mgrAspect")?.value || "16:9";
+          proj.aspect = chosenAspect;
+          proj.aspectRatio = chosenAspect;
+          proj.transition = "crossfade";
           const INSTR = /حوار مصري|راو(ي|ية) مصري|موسيقى|مؤثرات|إضاءة|غلاف|نهاية مفتوحة|مسلسل درامي|برومبت|سيناريو|خطة إخراج|تعليمات|ملحوظة|تنبيه|كاميرا|لقطة (قريبة|واسعة|متوسطة)|16:9|9:16|شخصيات\s*:|لوكيشن|ديكور|موتيف|اشترك في القناة|فعّل الجرس/;
           let slides = plan.slides.filter((s)=>{ const h=String(s.headline||""), n=String(s.narration||"");
             if (INSTR.test(h)) return false;
@@ -1101,57 +1109,92 @@
             slides = slides.concat(extra).slice(0, 10);
             if (slides.length < 6) slides = extra.slice(0, 8);
           }
+          const camCycle = ["slow_zoom_in", "pan_left", "zoom_out", "pan_right", "dolly_dramatic", "tilt_rise"];
           proj.slides = slides.map((s, i) => ({
             id: `one_${Date.now()}_${i}`, img: "",
             headline: s.headline || s.title || `مشهد ${i + 1}`,
             narration: String(s.narration || s.line || s.text || "").slice(0, 220),
             dialogue: s.dialogue || "",
-            durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 8) || 8),
+            durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 7) || 7),
             emotion: s.emotion || "dramatic",
-            camera: s.camera || (i % 2 ? "pan_left" : "slow_zoom_in"),
+            camera: s.camera || camCycle[i % camCycle.length],
             vfx: s.vfx || "dust_motes", light: s.light || "dawn_gold",
             sfx: s.sfx || "none", lut: s.lut || "teal_orange",
             imagePromptEn: s.imagePromptEn || s.image_prompt_en || "",
           }));
-          const lockLight = proj.slides[0]?.light || "dawn_gold";
-          const lockLut = proj.slides[0]?.lut || "teal_orange";
-          proj.slides.forEach((x) => { x.light = lockLight; x.lut = lockLut; x.emotion = "dramatic"; });
-          // 2) Cinematic images per shot (FLUX via Worker, free quota)
+          const isNightPrompt = /بالليل|ليل|ليلاً|ظلام/i.test(txt);
+          const lockLight = isNightPrompt ? "night_moon" : (proj.slides[0]?.light || "dawn_gold");
+          const lockLut = isNightPrompt ? "dark_cinema" : (proj.slides[0]?.lut || "teal_orange");
+          proj.slides.forEach((x, idx) => {
+            x.light = lockLight;
+            x.lut = lockLut;
+            if (!x.camera) x.camera = camCycle[idx % camCycle.length];
+          });
+
+          // 2) Cinematic DISTINCT images per shot — put distinct camera framing & scene action FIRST (FLUX CLIP 77-token rule!)
+          const SHOT_FRAMINGS = [
+            "Wide establishing 16:9 cinema shot, deep atmospheric perspective",
+            "Medium tracking shot from the side, natural movement",
+            "Tight macro close-up shot on hands and key story prop, shallow depth of field",
+            "Dramatic over-the-shoulder two-shot conversation, soft bokeh",
+            "Low-angle suspenseful doorway shot, dramatic shafts of light",
+            "Intimate emotional close-up portrait reaction, expressive eyes",
+            "Interior reveal medium-wide shot with warm lantern shadows",
+            "Cinematic final wide silhouette shot, atmospheric horizon",
+          ];
+          const DISTINCT_FALLBACKS = [
+            "assets/locations/cairo_night.jpg",
+            "assets/cast/mansour.jpg",
+            "assets/locations/wooden_door_night.jpg",
+            "assets/cast/nafisa.jpg",
+            "assets/locations/lantern_courtyard.jpg",
+            "assets/cast/layla.jpg",
+            "assets/locations/dawwar_sunset.jpg",
+            "assets/locations/nile_sunset.jpg",
+          ];
+          const shortDna = String(dna || "").slice(0, 140);
           for (let i = 0; i < proj.slides.length; i++) {
             const s = proj.slides[i];
-            say(`🎨 ٢/٤: توليد صورة المشهد ${i + 1}/${proj.slides.length} سينمائيًا...`);
+            say(`🎨 ٢/٤: توليد لقطة مميزة للمشهد ${i + 1}/${proj.slides.length}...`);
             setPr(Math.round(15 + (i / proj.slides.length) * 55));
-            const prompt = `SAME EXACT CHARACTER in every shot of this episode: ${dna}. Same face, same hair, same wardrobe, same location style, same time of day and lighting as shot 1. Only the action changes: ${s.imagePromptEn || s.headline}. Photorealistic 35mm Egyptian cinema still, no text, no watermark, no different person`;
-            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i * 17 });
-            s.img = (img && img.ok && img.image) ? img.image : (proj.slides[i - 1]?.img || "assets/locations/cairo_night.jpg");
+            const sceneAction = String(s.imagePromptEn || s.headline || s.narration || "").slice(0, 260);
+            const prompt = `${SHOT_FRAMINGS[i % SHOT_FRAMINGS.length]}: ${sceneAction}. ${shortDna ? `Character look: ${shortDna}.` : ""} ${isNightPrompt ? "Deep moonlit night lighting, dark shadows." : "Consistent natural Egyptian cinema lighting."} Photorealistic 35mm widescreen film still, sharp focus, no text, no watermark`;
+            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i * 997, width: 1024, height: 576 });
+            // NEVER copy previous slide's image! Use distinct real Egyptian fallback if generation fails
+            s.img = (img && img.ok && img.image) ? img.image : DISTINCT_FALLBACKS[i % DISTINCT_FALLBACKS.length];
           }
-          // Cover thumbnail first + outro last (Ahmed's production line rule)
+          // Cover thumbnail first + outro last (use distinct shot for outro instead of repeating last slide!)
           const hookQ = [slides[0]?.headline, ...(String(slides[0]?.narration||"").match(/[^.!؟]*؟/g)||[])].find((x)=>x && /؟/.test(x));
           const coverHeadline = (hookQ ? String(hookQ).trim().slice(0,60) : proj.title) || slides[0]?.headline || "حلقة جديدة";
           proj.slides.unshift({
-            id: `cover_${Date.now()}`, img: proj.slides[0]?.img || "",
+            id: `cover_${Date.now()}`, img: proj.slides[0]?.img || DISTINCT_FALLBACKS[0],
             headline: coverHeadline, narration: slides[0]?.narration && !/مسلسل درامي/.test(slides[0].narration) ? slides[0].narration : coverHeadline,
-            durationSec: 3, emotion: "dramatic", camera: "pulse", vfx: "lens_flare",
+            durationSec: 3.5, emotion: "dramatic", camera: "dolly_dramatic", vfx: "lens_flare",
             light: lockLight, sfx: "dramatic_boom", lut: lockLut, isCover: true,
           });
           proj.slides.push({
-            id: `outro_${Date.now()}`, img: proj.slides[proj.slides.length - 1]?.img || "",
+            id: `outro_${Date.now()}`, img: proj.slides[Math.min(2, proj.slides.length - 1)]?.img || DISTINCT_FALLBACKS[4],
             headline: "اشترك عشان توصلك الحلقة الجاية",
             narration: "لو عجبتك الحلقة، اشترك في القناة وفعّل الجرس، واكتب رأيك في التعليقات.",
-            durationSec: 5, emotion: "dramatic", camera: "zoom_out", vfx: "dust_motes",
-            light: lockLight, sfx: "whoosh", lut: lockLut, isOutro: true,
+            durationSec: 4.5, emotion: "dramatic", camera: "zoom_out", vfx: "dust_motes",
+            light: lockLight, sfx: "knife_whoosh", lut: lockLut, isOutro: true,
           });
           savePhotoProj();
           // 3+4) Egyptian voices + effects + music + montage, then export
           say("🎙️ ٣/٤: تسجيل الأصوات المصرية والمؤثرات والموسيقى...");
           window.__kemetRender?.();
-          await new Promise((res) => setTimeout(res, 600));
+          await new Promise((res) => setTimeout(res, 450));
           const canvas2 = document.getElementById("photoCinemaCanvas") || canvas;
-          say("🔍 مراجعة ذكاء صناعي سحابية قبل التصدير: تطابق الصور والحوار وثبات الوجوه والإضاءة والمؤثرات...");
+          say("🔍 مراجعة سريعة للجودة قبل التصدير...");
           try {
             const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
             if (workerUrl) {
-              const rv = await fetch(`${workerUrl}/api/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slides: proj.slides.map((x) => ({ headline: x.headline, narration: x.narration, light: x.light, sfx: x.sfx, img: String(x.img || "").slice(0, 200000) })) }) });
+              const rv = await fetch(`${workerUrl}/api/review`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+                body: JSON.stringify({ slides: proj.slides.map((x) => ({ headline: x.headline, narration: x.narration, light: x.light, sfx: x.sfx })) }),
+              });
               const rj = await rv.json().catch(() => null);
               if (rj && rj.ok) {
                 (rj.issues || []).forEach((iss) => {

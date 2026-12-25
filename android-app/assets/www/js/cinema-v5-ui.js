@@ -57,6 +57,7 @@
       }
     }
     if (adminBtn) {
+      adminBtn.classList.toggle("hidden", !acc.isCurrentAdmin());
       adminBtn.classList.toggle("active", acc.isCurrentAdmin());
     }
     // Global Admin Announcement Banner
@@ -165,26 +166,52 @@
     if (plan.fontFamily) proj.fontFamily = plan.fontFamily;
     if (plan.textAnim) proj.textAnim = plan.textAnim;
     if (plan.musicMood) proj.musicMood = plan.musicMood;
+    if (plan.aspect || plan.aspectRatio) proj.aspectRatio = plan.aspect || plan.aspectRatio;
+    if (plan.ambienceId) proj.ambienceId = plan.ambienceId;
+    if (plan.transition) proj.transition = plan.transition;
+
+    // Project isolation: a new pack starts clean. Intro/outro/channel branding
+    // from a previous project must never leak into the imported episode;
+    // they are enabled only when the pack itself asks for them.
+    proj.showIntro = plan.showIntro === true;
+    proj.showOutro = plan.showOutro === true;
+    proj.channelName = plan.channelName || "";
+    proj.outroCta = plan.outroCta || "";
+    proj.outroSpoken = plan.outroSpoken || "";
 
     if (parsed.watermarkDataUrl) {
       window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: true, mode: "image", src: parsed.watermarkDataUrl });
+    } else if (plan.watermarkText) {
+      window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: true, mode: "text", text: String(plan.watermarkText) });
+    } else {
+      window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: false });
     }
 
     const zipImgs = parsed.slideImages || [];
     const fallbackImgs = ["assets/cast/mansour.jpg", "assets/cast/ghoneim.jpg", "assets/cast/nafisa.jpg", "assets/locations/dawwar_sunset.jpg"];
 
+    // Faithful pack execution: the pack's own text, timing, effects and grade
+    // are applied as written. Aliases map pack vocabulary to catalog ids;
+    // unknown values fall back honestly instead of being silently replaced.
+    const SFX_ALIAS = { sea_waves: "sea_waves", waves: "sea_waves", key_turn: "key_turn", key: "key_turn", door_creak: "door_creak", wooden_door: "door_creak", paper_rustle: "paper_rustle", paper: "paper_rustle", wind: "wind_desert" };
+    const LIGHT_ALIAS = { dawn: "dawn_gold", dawn_gold: "dawn_gold", sunrise: "dawn_gold", night: "neon_pulse", moonlight: "neon_pulse" };
+    const LUT_ALIAS = { alexandria_dawn: "teal_orange", dawn: "teal_orange", natural: "teal_orange" };
+    const VFX_ALIAS = { warm_glow: "lens_flare", glow: "lens_flare" };
     if (Array.isArray(plan.slides) && plan.slides.length) {
       proj.slides = plan.slides.map((s, i) => ({
         id: `zip_${Date.now()}_${i}`,
         img: zipImgs[i]?.src || s.img || fallbackImgs[i % fallbackImgs.length],
         headline: s.headline || s.title || `مشهد ${i + 1}`,
-        narration: s.narration || s.line || s.text || "",
+        narration: String(s.narration || s.line || s.text || "").slice(0, 220),
+        dialogue: s.dialogue || "",
+        durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 8) || 8),
+        narratorId: s.narratorId || "",
         emotion: s.emotion || "dramatic",
         camera: s.camera || (i % 2 === 0 ? "zoom_in" : "pan_left"),
-        vfx: s.vfx || "dust_motes",
-        light: s.light || "golden_sunset",
-        sfx: s.sfx || "dramatic_boom",
-        lut: s.lut || "saidi_warm",
+        vfx: VFX_ALIAS[s.vfx] || s.vfx || "dust_motes",
+        light: LIGHT_ALIAS[s.light] || s.light || plan.light || "none",
+        sfx: SFX_ALIAS[s.sfx] || s.sfx || "none",
+        lut: LUT_ALIAS[s.lut] || s.lut || plan.lut || "teal_orange",
       }));
     } else if (parsed.rawScript) {
       if (zipImgs.length) {
@@ -334,13 +361,37 @@
             </div>
 
             <div class="sub-box" style="margin-bottom:10px">
-              <label class="field-label" style="margin-top:0">🪄 الصق موضوع أو قصة كاملة والذكاء الصناعي يوزعها تلقائيًا على صورك!</label>
-              <textarea class="txt" id="psAutoScriptInp" rows="2" placeholder="اكتب أو الصق النص الكامل هنا (جملة في كل سطر) وهيتوزع على الصور تلقائيًا مع الإحساس والمؤثرات..."></textarea>
+              <label class="field-label" style="margin-top:0">🎬 حط البرومبت واضغط زر واحد: فيديو كامل بأصوات مصرية ومؤثرات ومونتاج وإخراج سينمائي بدون تدخل منك!</label>
+              <textarea class="txt" id="psAutoScriptInp" rows="3" placeholder="اكتب فكرة أو برومبت إنتاج كامل: الشخصيات واللوكيشن والحوار والمؤثرات والإخراج... والموقع يقسمه مشاهد ويولد الصور والأصوات المصرية والموسيقى ويصدر الفيديو جاهز."></textarea>
               <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-teal btn-sm" id="psAutoSplitBtn" style="flex:1">🪄 وزّع النص على الصور تلقائيًا</button>
-                <button type="button" class="btn btn-outline btn-sm" id="psAiSplitBtn">🤖 تقسيم بالـ AI (من حسابك)</button>
+                <button type="button" class="btn btn-gold btn-sm" id="psAiSplitBtn" style="flex:1">🚀 انتج الفيديو كامل بضغطة واحدة</button>
+                <button type="button" class="btn btn-outline btn-sm" id="psAutoSplitBtn">🪄 وزّع نص جاهز بس</button>
               </div>
+              <div id="psOneButtonStatus" style="font-size:0.78rem;margin-top:6px"></div>
             </div>
+            <div class="sub-box" style="margin-bottom:10px;border:1px solid #c9a227">
+              <label class="field-label" style="margin-top:0">🎩 مدير الإنتاج بالذكاء الاصطناعي — جوه الموقع</label>
+              <div id="psManagerPanel" style="font-size:0.8rem;line-height:1.7">بيحمّل حالة خط الإنتاج...</div>
+              <div style="display:flex;gap:6px;margin-top:6px">
+                <input class="txt" id="psManagerAsk" placeholder="اسأل مدير الإنتاج: إيه اللي شغال؟ فاضل قد إيه؟" style="flex:1">
+                <button type="button" class="btn btn-gold btn-sm" id="psManagerAskBtn">اسأله</button>
+              </div>
+              <div id="psManagerReply" style="font-size:0.8rem;margin-top:6px"></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+                <label style="font-size:0.75rem">وضع الإنتاج<select class="txt" id="mgrMode"><option value="cinematic">سينمائي (جودة أعلى)</option><option value="fast">سريع (نفس اليوم)</option></select></label>
+                <label style="font-size:0.75rem">عدد الحلقات<select class="txt" id="mgrEpisodes"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
+                <label style="font-size:0.75rem">الراوي<select class="txt" id="mgrNarrator"><option value="auto">تلقائي حسب البطل</option><option value="female">راوية مصرية</option><option value="male">راوي مصري</option></select></label>
+                <label style="font-size:0.75rem">الأبعاد<select class="txt" id="mgrAspect"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrSubs" checked> ترجمة محروقة</label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrRetry" checked> إعادة المشاهد الفاشلة تلقائيًا</label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrFailover" checked> موقع يقع؟ اللي بعده يكمل</label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrNotify" checked> إيميل عند الانتهاء</label>
+              </div>
+              <div style="margin-top:6px"><button type="button" class="btn btn-outline btn-sm" id="mgrAgentBtn">🤖 ربط وكيل ذكاء اصطناعي</button><div id="mgrAgent" style="font-size:0.75rem;margin-top:4px"></div></div>
+              <div id="mgrProviders" style="font-size:0.75rem;margin-top:6px">حالة المواقع: بيتحقق...</div>
+
+            </div>
+
 
             ${slide ? `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -937,7 +988,43 @@
       };
     });
 
-    // Auto-Split Script & AI Split
+  
+  // ===== Production Manager: job queue, progress, ETA, banner on entry =====
+  const JOB_KEY = "kemet_production_jobs_v1";
+  function loadJobs(){ try { return JSON.parse(localStorage.getItem(JOB_KEY) || "[]"); } catch(_){ return []; } }
+  function saveJob(job){
+    const jobs = loadJobs().filter((j)=>j.id!==job.id); jobs.unshift(job);
+    try { localStorage.setItem(JOB_KEY, JSON.stringify(jobs.slice(0,20))); } catch(_){}
+    const w = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker")||"").replace(/\/$/,"");
+    if (w) fetch(`${w}/api/jobs`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(job) }).catch(()=>{});
+    showManagerBanner(); if (window.KEMET_MANAGER?.renderManagerPanel) window.KEMET_MANAGER.renderManagerPanel();
+  }
+  function showManagerBanner(){
+    const jobs = loadJobs(); if (!jobs.length) return;
+    let el = document.getElementById("kemetManagerBanner");
+    if (!el) { el = document.createElement("div"); el.id="kemetManagerBanner";
+      el.style.cssText="position:fixed;bottom:14px;inset-inline:14px;z-index:9999;background:#14100a;color:#f5d98b;border:1px solid #c9a227;border-radius:14px;padding:12px 16px;font-size:0.9rem;box-shadow:0 8px 30px rgba(0,0,0,.45)";
+      document.body.appendChild(el); }
+    const j = jobs[0];
+    el.innerHTML = j.done
+      ? `🎬 <b>مدير الإنتاج:</b> «${j.title}» خلص ١٠٠٪ وجاهز للتحميل من استوديو الإنتاج بالصور. <button onclick="this.parentElement.remove()" style="float:left">✕</button>`
+      : `🎬 <b>مدير الإنتاج:</b> «${j.title}» في خط الإنتاج — ${j.stage} · تم ${j.percent}٪ · فاضل تقريبًا ${j.etaMin} دقيقة. الشغل محفوظ، تقدر تقفل وترجع. <button onclick="this.parentElement.remove()" style="float:left">✕</button>`;
+  }
+  window.KEMET_MANAGER = { loadJobs, saveJob, showManagerBanner };
+  setTimeout(showManagerBanner, 1200);
+  function renderManagerPanel(){
+    const el = document.getElementById("psManagerPanel"); if (!el) return;
+    const jobs = loadJobs();
+    if (!jobs.length) { el.innerHTML = "أنا مدير الإنتاج. لسه مفيش شغل في الخط — حط برومبت فوق واضغط إنتاج، وأنا هقسم الشغل على المواقع المربوطة وأتابع النسبة والوقت لحد الإخراج النهائي."; return; }
+    const pv=document.getElementById("mgrProviders");
+    if (pv && !pv.dataset.done) { pv.dataset.done="1"; const w=(window.KEMET_ACCOUNTS?.getProviderValue?.("worker")||"").replace(/\/$/,"");
+      if (w) fetch(`${w}/api/quota`).then(r=>r.json()).then(j=>{ const on=Object.entries(j.providers||{}).filter(([,v])=>v.configured).map(([k])=>k); pv.textContent=`حالة المواقع المربوطة (${on.length} شغال): ${on.join(" · ")} — لو موقع وقع، اللي بعده بيكمل تلقائيًا.`; }).catch(()=>{ pv.textContent="حالة المواقع: تعذر التحقق دلوقتي."; }); }
+    el.innerHTML = jobs.slice(0,5).map((j)=>`🎬 <b>${j.title}</b> — ${j.done ? "خلص ١٠٠٪ وجاهز للتحميل ✅" : `${j.stage} · تم ${j.percent}٪ · فاضل تقريبًا ${j.etaMin} دقيقة`}<div style="height:8px;background:#333;border-radius:99px;overflow:hidden;margin:4px 0 8px"><div style="height:100%;width:${j.percent}%;background:linear-gradient(90deg,#c9a227,#f5d98b)"></div></div>`).join("");
+  }
+  window.KEMET_MANAGER.renderManagerPanel = renderManagerPanel;
+  setInterval(renderManagerPanel, 3000); setTimeout(renderManagerPanel, 1300);
+
+  // Auto-Split Script & AI Split
     const autoSplit = document.getElementById("psAutoSplitBtn");
     if (autoSplit) {
       autoSplit.onclick = () => {
@@ -949,29 +1036,191 @@
         window.__kemetRender?.();
       };
     }
+
+    const mgrBtn = document.getElementById("psManagerAskBtn");
+    if (mgrBtn) mgrBtn.onclick = async () => {
+      const q = document.getElementById("psManagerAsk")?.value.trim() || "إيه حالة الإنتاج؟";
+      const rep = document.getElementById("psManagerReply");
+      const jobs = window.KEMET_MANAGER?.loadJobs?.() || [];
+      if (rep) rep.textContent = "🎩 مدير الإنتاج بيفكر...";
+      const ctx = jobs.length ? jobs.map((j)=>`${j.title}: ${j.stage} ${j.percent}% eta ${j.etaMin}min done=${j.done}`).join(" | ") : "no jobs yet";
+      const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(`You are the AI production manager inside Kemet Cinema site. Answer Ahmed in Egyptian Arabic, short and clear. Jobs: ${ctx}. Question: ${q}`, {});
+      if (rep) rep.textContent = (r && r.ok) ? `🎩 ${JSON.stringify(r.plan).slice(0,400)}` : `🎩 ${jobs.length ? `الشغل الحالي: ${jobs[0].title} — ${jobs[0].stage}، تم ${jobs[0].percent}٪، فاضل تقريبًا ${jobs[0].etaMin} دقيقة.` : "لسه مفيش شغل في خط الإنتاج."}`;
+    };
+    const agBtn = document.getElementById("mgrAgentBtn");
+    if (agBtn) agBtn.onclick = async () => {
+      const el = document.getElementById("mgrAgent");
+      const w = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
+      if (!w) { el.textContent = "اربط محركك الأول من الإعدادات."; return; }
+      try { const j = await (await fetch(`${w}/api/agent`)).json();
+        el.innerHTML = `أي وكيل ذكاء اصطناعي يقدر يرتبط وينتج من هنا:<br>رابط الربط: <b>${w}/api/agent</b><br>الخطوات: ${j.workflow.join(" ← ")}`;
+      } catch { el.textContent = "تعذر جلب بيانات الربط."; }
+    };
     const aiSplit = document.getElementById("psAiSplitBtn");
     if (aiSplit) {
       aiSplit.onclick = async () => {
+        if (!window.KEMET_ACCOUNTS?.getCurrentEmail?.()) { toast("🔐 سجّل دخولك بالإيميل الأول، وبعدين اربط مواقع التوليد بتاعتك من خزنة المزودين عشان تنتج."); return; }
         const txt = document.getElementById("psAutoScriptInp")?.value.trim();
-        if (!txt) { toast("✍️ اكتب الموضوع الأول."); return; }
+        if (!txt) { toast("✍️ حط البرومبت الأول."); return; }
+        const statusEl = document.getElementById("psOneButtonStatus");
+        const say = (m) => { if (statusEl) statusEl.textContent = m; setSt(m); };
         aiSplit.disabled = true;
-        toast("🤖 جاري التقسيم عبر حسابك المجاني (Gemini / Groq / OpenRouter)...");
-        const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(txt, { mode: proj.mode });
-        if (r && r.ok && Array.isArray(r.plan?.slides) && r.plan.slides.length) {
-          const imgs = proj.slides.map((s) => s.img);
-          proj.title = r.plan.title || proj.title;
-          proj.slides = r.plan.slides.map((s, i) => ({
-            id: `ai_${Date.now()}_${i}`, img: imgs[i % imgs.length] || "assets/cast/mansour.jpg",
-            headline: s.headline || `مشهد ${i + 1}`, narration: s.narration || "", emotion: s.emotion || "dramatic",
-            camera: s.camera || "zoom_in", vfx: s.vfx || "dust_motes", light: "golden_sunset", sfx: s.sfx || "dramatic_boom", lut: "saidi_warm",
+        const jobId = `job_${Date.now()}`; const jobStart = Date.now();
+        const job = (stage, percent, done=false) => { const elapsed=(Date.now()-jobStart)/60000; const eta = percent>2 ? Math.max(1, Math.round(elapsed/percent*(100-percent))) : 5;
+          window.KEMET_MANAGER?.saveJob({ id: jobId, title: proj.title || txt.slice(0,60), owner: window.KEMET_ACCOUNTS?.getCurrentEmail?.()||"", stage, percent, etaMin: eta, done }); };
+        try {
+          job("استلام البرومبت وتقسيم الشغل على المواقع", 3);
+          // 1) Directing plan: scenes, dialogue, camera, effects, music, voices
+          say("🎬 ١/٤: كتابة خطة الإخراج والسيناريو والحوار والمؤثرات...");
+          const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(txt, { mode: proj.mode });
+          let plan = (r && r.ok && Array.isArray(r.plan?.slides) && r.plan.slides.length) ? r.plan : null;
+          if (!plan) {
+            ps.autoSplitScriptToSlides(proj, txt);
+            plan = { title: proj.title, slides: proj.slides.map((s) => ({ ...s, imagePromptEn: `Cinematic photorealistic Egyptian film still: ${s.headline}, ${s.narration}` })) };
+          }
+          const chars = Array.isArray(plan.characters) ? plan.characters : [];
+          const dna = chars.map((c) => c.visual_dna_en || c.visualDnaEn || "").filter(Boolean).join("; ");
+          proj.title = plan.title || plan.series?.title || proj.title;
+          proj.aspectRatio = plan.aspect || plan.series?.aspect || proj.aspectRatio || "16:9";
+          proj.musicMood = plan.musicMood || proj.musicMood || "sad_ney";
+          proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
+          const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
+          const mgrNarr = document.getElementById("mgrNarrator")?.value;
+          proj.narratorId = mgrNarr === "female" ? "N_F01" : mgrNarr === "male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01");
+          const chosenAspect = document.getElementById("mgrAspect")?.value || "16:9";
+          proj.aspect = chosenAspect;
+          proj.aspectRatio = chosenAspect;
+          proj.transition = "crossfade";
+          const INSTR = /حوار مصري|راو(ي|ية) مصري|موسيقى|مؤثرات|إضاءة|غلاف|نهاية مفتوحة|مسلسل درامي|برومبت|سيناريو|خطة إخراج|تعليمات|ملحوظة|تنبيه|كاميرا|لقطة (قريبة|واسعة|متوسطة)|16:9|9:16|شخصيات\s*:|لوكيشن|ديكور|موتيف|اشترك في القناة|فعّل الجرس/;
+          let slides = plan.slides.filter((s)=>{ const h=String(s.headline||""), n=String(s.narration||"");
+            if (INSTR.test(h)) return false;
+            if (INSTR.test(n) && (n.length<90 || /[:：]/.test(n.slice(0,40)))) return false;
+            return n.trim().length>=12; }).slice(0, 10);
+          if (slides.length < 8) {
+            const sentences = txt.split(/[.!؟\n،]/).map((x)=>x.trim()).filter((x)=>x.length>12);
+            const shots = ["wide establishing shot of the location","medium shot, character enters","close-up on hands and the key object","two-shot dialogue, mother warns her","over-shoulder shot at the wooden door","close-up face reaction, suspense","interior reveal shot, old photo and letter","final close-up, open question look to camera"];
+            const usedNar = new Set(slides.map((x)=>String(x.narration||"").slice(0,40)));
+            const extra = shots.map((sh,i)=>({ headline: sentences[i]?.slice(0,60) || `مشهد ${i+1}`,
+              narration: sentences[i] || txt.slice(0,120),
+              dialogue: "",
+              imagePromptEn: `${sh}. ${sentences[i]||txt.slice(0,160)}`, durationSec: 8,
+              sfx: /بحر/.test(sentences[i]||"") ? "sea_waves" : /باب/.test(sentences[i]||"") ? "door_creak" : /مفتاح/.test(sentences[i]||"") ? "key_turn" : /ورق|جواب/.test(sentences[i]||"") ? "paper_rustle" : "none" }))
+              .filter((x)=>!usedNar.has(String(x.narration).slice(0,40)));
+            slides = slides.concat(extra).slice(0, 10);
+            if (slides.length < 6) slides = extra.slice(0, 8);
+          }
+          const camCycle = ["slow_zoom_in", "pan_left", "zoom_out", "pan_right", "dolly_dramatic", "tilt_rise"];
+          proj.slides = slides.map((s, i) => ({
+            id: `one_${Date.now()}_${i}`, img: "",
+            headline: s.headline || s.title || `مشهد ${i + 1}`,
+            narration: String(s.narration || s.line || s.text || "").slice(0, 220),
+            dialogue: s.dialogue || "",
+            durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 7) || 7),
+            emotion: s.emotion || "dramatic",
+            camera: s.camera || camCycle[i % camCycle.length],
+            vfx: s.vfx || "dust_motes", light: s.light || "dawn_gold",
+            sfx: s.sfx || "none", lut: s.lut || "teal_orange",
+            imagePromptEn: s.imagePromptEn || s.image_prompt_en || "",
           }));
+          const isNightPrompt = /بالليل|ليل|ليلاً|ظلام/i.test(txt);
+          const lockLight = isNightPrompt ? "night_moon" : (proj.slides[0]?.light || "dawn_gold");
+          const lockLut = isNightPrompt ? "dark_cinema" : (proj.slides[0]?.lut || "teal_orange");
+          proj.slides.forEach((x, idx) => {
+            x.light = lockLight;
+            x.lut = lockLut;
+            if (!x.camera) x.camera = camCycle[idx % camCycle.length];
+          });
+
+          // 2) Cinematic DISTINCT images per shot — put distinct camera framing & scene action FIRST (FLUX CLIP 77-token rule!)
+          const SHOT_FRAMINGS = [
+            "Wide establishing 16:9 cinema shot, deep atmospheric perspective",
+            "Medium tracking shot from the side, natural movement",
+            "Tight macro close-up shot on hands and key story prop, shallow depth of field",
+            "Dramatic over-the-shoulder two-shot conversation, soft bokeh",
+            "Low-angle suspenseful doorway shot, dramatic shafts of light",
+            "Intimate emotional close-up portrait reaction, expressive eyes",
+            "Interior reveal medium-wide shot with warm lantern shadows",
+            "Cinematic final wide silhouette shot, atmospheric horizon",
+          ];
+          const DISTINCT_FALLBACKS = [
+            "assets/locations/cairo_night.jpg",
+            "assets/cast/mansour.jpg",
+            "assets/locations/wooden_door_night.jpg",
+            "assets/cast/nafisa.jpg",
+            "assets/locations/lantern_courtyard.jpg",
+            "assets/cast/layla.jpg",
+            "assets/locations/dawwar_sunset.jpg",
+            "assets/locations/nile_sunset.jpg",
+          ];
+          const shortDna = String(dna || "").slice(0, 140);
+          for (let i = 0; i < proj.slides.length; i++) {
+            const s = proj.slides[i];
+            say(`🎨 ٢/٤: توليد لقطة مميزة للمشهد ${i + 1}/${proj.slides.length}...`);
+            setPr(Math.round(15 + (i / proj.slides.length) * 55));
+            const sceneAction = String(s.imagePromptEn || s.headline || s.narration || "").slice(0, 260);
+            const prompt = `${SHOT_FRAMINGS[i % SHOT_FRAMINGS.length]}: ${sceneAction}. ${shortDna ? `Character look: ${shortDna}.` : ""} ${isNightPrompt ? "Deep moonlit night lighting, dark shadows." : "Consistent natural Egyptian cinema lighting."} Photorealistic 35mm widescreen film still, sharp focus, no text, no watermark`;
+            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i * 997, width: 1024, height: 576 });
+            // NEVER copy previous slide's image! Use distinct real Egyptian fallback if generation fails
+            s.img = (img && img.ok && img.image) ? img.image : DISTINCT_FALLBACKS[i % DISTINCT_FALLBACKS.length];
+          }
+          // Cover thumbnail first + outro last (use distinct shot for outro instead of repeating last slide!)
+          const hookQ = [slides[0]?.headline, ...(String(slides[0]?.narration||"").match(/[^.!؟]*؟/g)||[])].find((x)=>x && /؟/.test(x));
+          const coverHeadline = (hookQ ? String(hookQ).trim().slice(0,60) : proj.title) || slides[0]?.headline || "حلقة جديدة";
+          proj.slides.unshift({
+            id: `cover_${Date.now()}`, img: proj.slides[0]?.img || DISTINCT_FALLBACKS[0],
+            headline: coverHeadline, narration: slides[0]?.narration && !/مسلسل درامي/.test(slides[0].narration) ? slides[0].narration : coverHeadline,
+            durationSec: 3.5, emotion: "dramatic", camera: "dolly_dramatic", vfx: "lens_flare",
+            light: lockLight, sfx: "dramatic_boom", lut: lockLut, isCover: true,
+          });
+          proj.slides.push({
+            id: `outro_${Date.now()}`, img: proj.slides[Math.min(2, proj.slides.length - 1)]?.img || DISTINCT_FALLBACKS[4],
+            headline: "اشترك عشان توصلك الحلقة الجاية",
+            narration: "لو عجبتك الحلقة، اشترك في القناة وفعّل الجرس، واكتب رأيك في التعليقات.",
+            durationSec: 4.5, emotion: "dramatic", camera: "zoom_out", vfx: "dust_motes",
+            light: lockLight, sfx: "knife_whoosh", lut: lockLut, isOutro: true,
+          });
           savePhotoProj();
-          toast(`✅ تم التقسيم بنجاح عبر ${r.provider}!`);
-        } else {
-          ps.autoSplitScriptToSlides(proj, txt);
-          toast("✅ تم التقسيم محليًا فورًا (أضف مفتاح Gemini أو Groq المجاني في «🔐 حساباتي» للتقسيم السحابي!).");
+          // 3+4) Egyptian voices + effects + music + montage, then export
+          say("🎙️ ٣/٤: تسجيل الأصوات المصرية والمؤثرات والموسيقى...");
+          window.__kemetRender?.();
+          await new Promise((res) => setTimeout(res, 450));
+          const canvas2 = document.getElementById("photoCinemaCanvas") || canvas;
+          say("🔍 مراجعة سريعة للجودة قبل التصدير...");
+          try {
+            const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
+            if (workerUrl) {
+              const rv = await fetch(`${workerUrl}/api/review`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+                body: JSON.stringify({ slides: proj.slides.map((x) => ({ headline: x.headline, narration: x.narration, light: x.light, sfx: x.sfx })) }),
+              });
+              const rj = await rv.json().catch(() => null);
+              if (rj && rj.ok) {
+                (rj.issues || []).forEach((iss) => {
+                  const sl = proj.slides[iss.slide - 1]; if (!sl) return;
+                  if (iss.type === "missing_sfx") sl.sfx = /بحر|موج/.test(sl.narration) ? "sea_waves" : /مفتاح/.test(sl.narration) ? "key_turn" : /باب/.test(sl.narration) ? "door_creak" : "paper_rustle";
+                });
+                say(`🔍 نتيجة المراجعة: ${rj.aiVerdict ? `درجة ${rj.aiVerdict.score}/100` : "قواعد محلية"} · ${(rj.issues || []).length} ملاحظة اتصلحت تلقائيًا`);
+                savePhotoProj();
+              }
+            }
+          } catch (_) {}
+          job("المونتاج والإخراج النهائي والتصدير", 85); say("🎥 ٤/٤: المونتاج والإخراج السينمائي وتصدير الفيديو...");
+          const res = await ps.playPhotoMovie({ canvas: canvas2, proj, recordVideo: true, onStatus: say, onProgress: setPr });
+          if (res && res.exported && res.blobUrl) {
+            LAST_EXPORTED_PHOTO_VIDEO = res;
+            job("انتهى الإنتاج والتجميع والإخراج النهائي", 100, true); say(`✅ الفيديو جاهز: ${res.filename} · ${res.sizeKb} KB`);
+            toast(`🎉 الفيديو الكامل جاهز (${res.sizeKb} KB) بأصوات مصرية ومؤثرات ومونتاج!`);
+          } else {
+            say("⚠️ المشاهد والأصوات جاهزة، تعذر التصدير في هذا المتصفح — اضغط تصدير لإعادة المحاولة.");
+          }
+          window.__kemetRender?.();
+        } catch (err) {
+          say(`⚠️ وقف الإنتاج: ${err.message || err}`);
+        } finally {
+          aiSplit.disabled = false;
         }
-        window.__kemetRender?.();
       };
     }
 
