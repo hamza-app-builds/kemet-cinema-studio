@@ -579,7 +579,7 @@ ${scTxt}`;
       } catch (_) {}
     }
 
-    // Try User's Cloudflare Worker Free FLUX.1 schnell (~173 images/day!)
+    // Try the user's Cloudflare Workers Free FLUX.2 Klein 4B (10,000 Neurons/day; usage scales with output pixels).
     if (window.KEMET_ACCOUNTS?.callSmartImageEngine) {
       const wr = await window.KEMET_ACCOUNTS.callSmartImageEngine({ prompt, seed, width, height });
       if (wr && wr.ok && wr.image) return wr;
