@@ -924,7 +924,7 @@
 
       const prevSpeed = window.KEMET_AUDIO?.getMix?.().speed || 1.0;
       window.KEMET_AUDIO?.setMix?.({ speed: emo.rateMul });
-      await window.KEMET_AUDIO?.speakCharacterLine?.(slide.narration || slide.headline || "", narr.voiceId, emo.acoustic || "normal", "", "photo_movie", narr.egyptianVoice || "", slide.emotion || "");
+      await window.KEMET_AUDIO?.speakCharacterLine?.([slide.narration, slide.dialogue].filter(Boolean).join(" ") || slide.headline || "", narr.voiceId, emo.acoustic || "normal", "", "photo_movie", narr.egyptianVoice || "", slide.emotion || "");
       window.KEMET_AUDIO?.setMix?.({ speed: prevSpeed });
       // Honour the planned slide duration (e.g. 6 slides x 10s = a full minute):
       // if narration finished early, hold the shot for the remaining planned time.

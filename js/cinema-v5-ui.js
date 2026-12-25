@@ -1013,13 +1013,16 @@
             sfx: s.sfx || "none", lut: s.lut || "teal_orange",
             imagePromptEn: s.imagePromptEn || s.image_prompt_en || "",
           }));
+          const lockLight = proj.slides[0]?.light || "dawn_gold";
+          const lockLut = proj.slides[0]?.lut || "teal_orange";
+          proj.slides.forEach((x) => { x.light = lockLight; x.lut = lockLut; x.emotion = "dramatic"; });
           // 2) Cinematic images per shot (FLUX via Worker, free quota)
           for (let i = 0; i < proj.slides.length; i++) {
             const s = proj.slides[i];
             say(`🎨 ٢/٤: توليد صورة المشهد ${i + 1}/${proj.slides.length} سينمائيًا...`);
             setPr(Math.round(15 + (i / proj.slides.length) * 55));
-            const prompt = `${s.imagePromptEn || s.headline}. ${dna}. Photorealistic 35mm Egyptian cinema still, consistent characters and wardrobe, cinematic lighting, no text, no watermark`;
-            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i });
+            const prompt = `SAME EXACT CHARACTER in every shot of this episode: ${dna}. Same face, same hair, same wardrobe, same location style, same time of day and lighting as shot 1. Only the action changes: ${s.imagePromptEn || s.headline}. Photorealistic 35mm Egyptian cinema still, no text, no watermark, no different person`;
+            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 });
             s.img = (img && img.ok && img.image) ? img.image : (proj.slides[i - 1]?.img || "assets/locations/cairo_night.jpg");
           }
           // Cover thumbnail first + outro last (Ahmed's production line rule)
@@ -1027,15 +1030,15 @@
           proj.slides.unshift({
             id: `cover_${Date.now()}`, img: proj.slides[0]?.img || "",
             headline: coverHeadline, narration: slides[0]?.narration || coverHeadline,
-            durationSec: 3, emotion: "excited", camera: "pulse", vfx: "lens_flare",
-            light: "golden_sunset", sfx: "dramatic_boom", lut: "pharaonic_gold", isCover: true,
+            durationSec: 3, emotion: "dramatic", camera: "pulse", vfx: "lens_flare",
+            light: lockLight, sfx: "dramatic_boom", lut: lockLut, isCover: true,
           });
           proj.slides.push({
             id: `outro_${Date.now()}`, img: proj.slides[proj.slides.length - 1]?.img || "",
             headline: "اشترك عشان توصلك الحلقة الجاية",
             narration: "لو عجبتك الحلقة، اشترك في القناة وفعّل الجرس، واكتب رأيك في التعليقات.",
-            durationSec: 5, emotion: "promo", camera: "zoom_out", vfx: "dust_motes",
-            light: "golden_sunset", sfx: "whoosh", lut: "teal_orange", isOutro: true,
+            durationSec: 5, emotion: "dramatic", camera: "zoom_out", vfx: "dust_motes",
+            light: lockLight, sfx: "whoosh", lut: lockLut, isOutro: true,
           });
           savePhotoProj();
           // 3+4) Egyptian voices + effects + music + montage, then export
