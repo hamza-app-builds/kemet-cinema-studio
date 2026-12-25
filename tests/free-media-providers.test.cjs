@@ -33,6 +33,13 @@ test("Cloudflare image generation is pinned to FLUX.2 Klein 4B and explicit Work
   assert.doesNotMatch(accounts, /flux-2-dev|flux-2-klein-9b/);
 });
 
+test("Cloudflare image quota is estimated in Neurons and output dimensions preserve supported aspect ratios", () => {
+  assert.match(accounts, /dailyLimit: 10000, unit: "Neuron"/);
+  assert.match(accounts, /Math\.min\(1920/);
+  assert.match(accounts, /Math\.max\(1, \(width \* height\) \/ \(1024 \* 1024\)\)/);
+  assert.match(accounts, /recordQuotaUse\("cloudflare_ai", neurons\)/);
+});
+
 test("media setup UI warns against paid Cloudflare plans and keeps credentials device-local", () => {
   assert.match(ui, /Workers Free فقط/);
   assert.match(ui, /مفاتيح BYOK تُحفظ على جهازك/);
