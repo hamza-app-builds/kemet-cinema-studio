@@ -77,6 +77,7 @@
   }
 
   function toggleAudioPreview(tag, startFn) {
+    window.KEMET_AUDIO?.unlockAudio?.();
     if (ACTIVE_PREVIEW_TAG === tag) {
       window.KEMET_AUDIO?.stopAll();
       ACTIVE_PREVIEW_TAG = "";
@@ -250,7 +251,9 @@
 
   function ensureProjectDefaults(p) {
     const def = defaultProject();
+    const wasOldSchema = !p || p.schemaVersion !== "4.5-REAL";
     const out = Object.assign({}, def, p || {});
+    out.schemaVersion = "4.5-REAL";
     if (!Array.isArray(out.characters) || !out.characters.length) out.characters = def.characters;
     if (!Array.isArray(out.scenes) || !out.scenes.length) out.scenes = def.scenes;
     if (!Array.isArray(out.locations) || !out.locations.length) out.locations = def.locations;
@@ -266,6 +269,17 @@
       };
     }
     if (!out.seasonNumber) out.seasonNumber = 1;
+    // Upgrade empty or legacy code-drawn cartoon placeholders to REAL 35mm photorealistic actors & locations!
+    if (window.KEMET_SEASON) {
+      out.characters.forEach((c, i) => {
+        const isLegacyCartoon = wasOldSchema && !c.userUploaded && String(c.photo || "").startsWith("data:image/");
+        if (!c.photo || isLegacyCartoon) c.photo = window.KEMET_SEASON.makeOfflinePortrait(c, i);
+      });
+      out.locations.forEach((l, i) => {
+        const isLegacyCartoon = wasOldSchema && !l.userUploaded && String(l.photo || "").startsWith("data:image/");
+        if (!l.photo || isLegacyCartoon) l.photo = window.KEMET_SEASON.makeOfflineLocation(l, i);
+      });
+    }
     out.scenes.forEach((sc) => {
       if (!sc.vfxMode) sc.vfxMode = "manual";
       if (!sc.dynamicLight) sc.dynamicLight = "none";
@@ -284,7 +298,13 @@
   function loadProject() {
     try {
       const raw = JSON.parse(localStorage.getItem(PROJ_KEY) || localStorage.getItem("kemet_cinema_project_v1") || "null");
-      if (raw && Array.isArray(raw.characters) && Array.isArray(raw.scenes)) return ensureProjectDefaults(raw);
+      if (raw && Array.isArray(raw.characters) && Array.isArray(raw.scenes)) {
+        const upgraded = ensureProjectDefaults(raw);
+        if (raw.schemaVersion !== "4.5-REAL") {
+          try { localStorage.setItem(PROJ_KEY, JSON.stringify(upgraded)); } catch (_) {}
+        }
+        return upgraded;
+      }
     } catch (_) {}
     return ensureProjectDefaults(defaultProject());
   }
@@ -2436,6 +2456,7 @@ ${scTxt}`;
         if (!file) return;
         const ch = PROJECT.characters[Number(inp.dataset.idx)];
         ch.photo = await compressImageFile(file, 720);
+        ch.userUploaded = true;
         saveProject(); showToast(`✅ تم تثبيت صورة ${ch.name}!`); render();
       };
     });
@@ -2601,7 +2622,9 @@ ${scTxt}`;
       inp.onchange = async (ev) => {
         const file = ev.target.files?.[0];
         if (!file) return;
-        PROJECT.locations[Number(inp.dataset.idx)].photo = await compressImageFile(file, 900);
+        const l = PROJECT.locations[Number(inp.dataset.idx)];
+        l.photo = await compressImageFile(file, 900);
+        l.userUploaded = true;
         saveProject(); render();
       };
     });

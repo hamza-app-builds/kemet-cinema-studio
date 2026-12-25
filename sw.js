@@ -1,16 +1,26 @@
-const CACHE = "kemet-cinema-v20261225c5";
+const CACHE = "kemet-cinema-v20261225c6";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261225c5",
-  "./js/cinema-catalog.js?v=20261225c5",
-  "./js/cinema-audio.js?v=20261225c5",
-  "./js/cinema-season.js?v=20261225c5",
-  "./js/cinema-timeline.js?v=20261225c5",
-  "./js/cinema-engine.js?v=20261225c5",
-  "./js/app.js?v=20261225c5",
+  "./styles.css?v=20261225c6",
+  "./js/cinema-catalog.js?v=20261225c6",
+  "./js/cinema-audio.js?v=20261225c6",
+  "./js/cinema-season.js?v=20261225c6",
+  "./js/cinema-timeline.js?v=20261225c6",
+  "./js/cinema-engine.js?v=20261225c6",
+  "./js/app.js?v=20261225c6",
   "./manifest.webmanifest",
-  "./icons/icon.svg"
+  "./icons/icon.svg",
+  "./assets/cast/mansour.jpg",
+  "./assets/cast/ghoneim.jpg",
+  "./assets/cast/nafisa.jpg",
+  "./assets/cast/shika.jpg",
+  "./assets/cast/officer.jpg",
+  "./assets/cast/layla.jpg",
+  "./assets/locations/dawwar_sunset.jpg",
+  "./assets/locations/lantern_courtyard.jpg",
+  "./assets/locations/nile_sunset.jpg",
+  "./assets/locations/cairo_night.jpg"
 ];
 
 self.addEventListener("install", (e) => {

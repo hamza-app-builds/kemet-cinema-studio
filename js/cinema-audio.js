@@ -156,6 +156,55 @@
     return curve;
   }
 
+  let activeUtterance = null;
+  let activeAudioEl = null;
+  const pendingNativeTts = new Map();
+  let cachedVoices = [];
+
+  window.__kemetNativeTtsDone = (uttId) => {
+    const cb = pendingNativeTts.get(uttId);
+    if (cb) {
+      pendingNativeTts.delete(uttId);
+      cb();
+    }
+  };
+
+  function refreshWebVoices() {
+    if (!("speechSynthesis" in window)) return [];
+    try {
+      const v = window.speechSynthesis.getVoices() || [];
+      if (v.length) cachedVoices = v;
+    } catch (_) {}
+    return cachedVoices;
+  }
+  if ("speechSynthesis" in window) {
+    refreshWebVoices();
+    try { window.speechSynthesis.onvoiceschanged = refreshWebVoices; } catch (_) {}
+  }
+
+  function pickArabicVoice(gender = "male") {
+    const voices = refreshWebVoices();
+    const ar = voices.filter((v) => /^ar\b/i.test(v.lang || ""));
+    if (!ar.length) return null;
+    const isFem = gender === "female";
+    const femRe = /salma|hoda|laila|mariam|zeina|amira|rana|fatima|female/i;
+    const maleRe = /shakir|hamed|tarik|naayf|maged|male/i;
+    const eg = ar.filter((v) => /ar[-_]eg/i.test(v.lang || ""));
+    const pool = eg.length ? eg : ar;
+    const matched = pool.find((v) => (isFem ? femRe.test(v.name || "") : maleRe.test(v.name || "")));
+    return matched || pool[0];
+  }
+
+  function unlockAudio() {
+    try { ensureAudio(); } catch (_) {}
+    refreshWebVoices();
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.resume();
+      } catch (_) {}
+    }
+  }
+
   function stopAmbient() {
     if (ambientTimer) { clearInterval(ambientTimer); ambientTimer = null; }
   }
@@ -171,9 +220,17 @@
     stopAmbient();
     activeSources.forEach((s) => { try { s.stop(); } catch (_) {} });
     activeSources = [];
+    if (activeAudioEl) {
+      try { activeAudioEl.pause(); activeAudioEl.src = ""; } catch (_) {}
+      activeAudioEl = null;
+    }
+    try { window.KemetNative?.stopSpeak?.(); } catch (_) {}
+    pendingNativeTts.forEach((cb) => { try { cb(); } catch (_) {} });
+    pendingNativeTts.clear();
     if ("speechSynthesis" in window) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
+    activeUtterance = null;
   }
 
   function getPlayingTag() {
@@ -191,7 +248,7 @@
 
     const catalog = window.KEMET_CATALOG?.VOICES || [];
     const vp = catalog.find((v) => v.id === voiceId) || catalog[0] || {
-      tts: "ar-eg-m", rate: 1.0, detune: 0, lowGain: 0, midGain: 0, highGain: 0, grit: 0,
+      tts: "ar-eg-m", gender: "male", rate: 1.0, detune: 0, lowGain: 0, midGain: 0, highGain: 0, grit: 0,
     };
 
     const playBufferThroughDSP = (audioBuffer) => new Promise((resolve) => {
@@ -292,7 +349,38 @@
       } catch (_) {}
     }
 
-    // 2. Cloudflare Pages Neural Egyptian TTS (/api/tts) — only when hosted on Pages/Worker backend!
+    const estMs = Math.max(1600, Math.min(8200, Math.round((clean.length * 80) / (MIX.speed || 1.0))));
+    const basePitch = vp.gender === "female" ? 1.18 : 0.90;
+    const finalPitch = Math.max(0.58, Math.min(1.55, basePitch + (vp.detune || 0) / 600));
+    const finalRate = Math.max(0.72, Math.min(1.38, (vp.rate || 1.0) * (MIX.speed || 1.0)));
+
+    // 2. NATIVE ANDROID APK TEXT-TO-SPEECH (100% AUDIBLE OFFLINE INSIDE ANDROID WEBVIEW!)
+    if (window.KemetNative && typeof window.KemetNative.speakArabic === "function") {
+      try {
+        if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
+          const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+          syntheticTalkUntil = Date.now() + estMs + 1500;
+          const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
+          if (started) {
+            return await new Promise((resolve) => {
+              let done = false;
+              const finish = () => {
+                if (!done) {
+                  done = true;
+                  pendingNativeTts.delete(uttId);
+                  syntheticTalkUntil = 0;
+                  resolve(finishSpeech(estMs));
+                }
+              };
+              pendingNativeTts.set(uttId, finish);
+              setTimeout(finish, estMs + 2800);
+            });
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 3. Cloudflare Pages Neural Egyptian TTS (/api/tts) — only when hosted on Pages/Worker backend!
     const isStaticHost = location.protocol === "file:" || /\.github\.io$/i.test(location.hostname) || /^(127\.0\.0\.1|localhost)$/i.test(location.hostname);
     if (!isStaticHost) {
       try {
@@ -309,26 +397,86 @@
       } catch (_) {}
     }
 
-    // 3. Offline Egyptian SpeechSynthesis Fallback + Lip-Sync Envelope
-    const estMs = Math.max(1500, Math.min(7200, Math.round((clean.length * 75) / (MIX.speed || 1.0))));
+    // 4. Web SpeechSynthesis with Explicit Arabic Voice Selection (Chrome / Safari / Edge)
+    const arVoice = pickArabicVoice(vp.gender);
+    if ("speechSynthesis" in window && (arVoice || !navigator.onLine)) {
+      syntheticTalkUntil = Date.now() + estMs;
+      return await new Promise((resolve) => {
+        try {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.resume();
+          const u = new SpeechSynthesisUtterance(clean);
+          activeUtterance = u;
+          u.lang = arVoice?.lang || "ar-EG";
+          if (arVoice) u.voice = arVoice;
+          u.rate = finalRate;
+          u.pitch = finalPitch;
+          u.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
+          let done = false;
+          const finish = () => {
+            if (!done) {
+              done = true;
+              activeUtterance = null;
+              syntheticTalkUntil = 0;
+              resolve(finishSpeech(estMs));
+            }
+          };
+          u.onend = finish;
+          u.onerror = finish;
+          setTimeout(finish, estMs + 2200);
+          window.speechSynthesis.speak(u);
+        } catch (_) {
+          syntheticTalkUntil = 0;
+          resolve(finishSpeech(estMs));
+        }
+      });
+    }
+
+    // 5. Online Arabic Audio Fallback when browser has zero local Arabic TTS voices!
+    if (navigator.onLine) {
+      const playedOnline = await new Promise((resolve) => {
+        try {
+          const audio = new Audio();
+          audio.referrerPolicy = "no-referrer";
+          audio.src = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(clean.slice(0, 190))}`;
+          audio.playbackRate = Math.max(0.8, Math.min(1.3, finalRate));
+          audio.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
+          activeAudioEl = audio;
+          syntheticTalkUntil = Date.now() + estMs + 1500;
+          let done = false;
+          const finish = (ok) => {
+            if (!done) {
+              done = true;
+              if (activeAudioEl === audio) activeAudioEl = null;
+              syntheticTalkUntil = 0;
+              resolve(ok);
+            }
+          };
+          audio.onended = () => finish(true);
+          audio.onerror = () => finish(false);
+          setTimeout(() => finish(false), estMs + 2500);
+          audio.play().catch(() => finish(false));
+        } catch (_) {
+          resolve(false);
+        }
+      });
+      if (playedOnline) return finishSpeech(estMs);
+    }
+
+    // 6. Final Web SpeechSynthesis attempt even without explicit Arabic voice tag
     syntheticTalkUntil = Date.now() + estMs;
     if ("speechSynthesis" in window) {
       return await new Promise((resolve) => {
         try {
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(clean);
+          activeUtterance = u;
           u.lang = "ar-EG";
-          u.rate = Math.max(0.7, Math.min(1.4, (vp.rate || 1.0) * (MIX.speed || 1.0)));
-          u.pitch = Math.max(0.55, Math.min(1.55, 1.0 + (vp.detune || 0) / 500));
+          u.rate = finalRate;
+          u.pitch = finalPitch;
           u.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
           let done = false;
-          const finish = () => {
-            if (!done) {
-              done = true;
-              syntheticTalkUntil = 0;
-              resolve(finishSpeech(estMs));
-            }
-          };
+          const finish = () => { if (!done) { done = true; activeUtterance = null; syntheticTalkUntil = 0; resolve(finishSpeech(estMs)); } };
           u.onend = finish;
           u.onerror = finish;
           setTimeout(finish, estMs + 1200);
@@ -578,6 +726,7 @@
 
   window.KEMET_AUDIO = {
     ensureAudio,
+    unlockAudio,
     setMix,
     getMix,
     getOutputStream,

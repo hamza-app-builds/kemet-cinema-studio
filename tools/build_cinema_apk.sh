@@ -19,11 +19,15 @@ mkdir -p "$WORK/src/com/hamza/kemet/cinema" \
          "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" \
          "$ROOT/downloads"
 
-# Bundle FULL Offline+Online Cinema Studio directly inside APK assets!
+# Bundle FULL Offline+Online Cinema Studio + Real Photorealistic Assets inside APK!
 cp "$ROOT/index.html" "$ROOT/styles.css" "$ROOT/manifest.webmanifest" "$ASSETS/"
 cp "$ROOT"/js/*.js "$ASSETS/js/"
 cp "$ROOT"/icons/* "$ASSETS/icons/"
 cp "$ROOT/tools/kemet_free_gpu.ipynb" "$ASSETS/tools/"
+if [ -d "$ROOT/assets" ]; then
+  mkdir -p "$ASSETS/assets"
+  cp -r "$ROOT/assets/"* "$ASSETS/assets/"
+fi
 
 cp "$ROOT/icons/icon-512.png" "$WORK/res/mipmap-xxxhdpi/ic_launcher.png"
 cp "$ROOT/icons/icon-192.png" "$WORK/res/mipmap-xxhdpi/ic_launcher.png"
@@ -35,6 +39,7 @@ cat > "$WORK/res/values/styles.xml" <<'XML'
         <item name="android:statusBarColor">#070B14</item>
         <item name="android:navigationBarColor">#070B14</item>
         <item name="android:windowBackground">#070B14</item>
+        <item name="android:fitsSystemWindows">true</item>
     </style>
 </resources>
 XML
@@ -43,8 +48,8 @@ cat > "$WORK/AndroidManifest.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hamza.kemet.cinema"
-    android:versionCode="5"
-    android:versionName="4.0.0">
+    android:versionCode="6"
+    android:versionName="4.5.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
 
@@ -58,6 +63,12 @@ cat > "$WORK/AndroidManifest.xml" <<'XML'
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -90,11 +101,16 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -104,10 +120,12 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String LOCAL_APP_URL = "file:///android_asset/www/index.html";
@@ -116,13 +134,32 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#070B14"));
+        root.setFitsSystemWindows(true);
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
+
         webView = new WebView(this);
-        setContentView(webView);
+        webView.setBackgroundColor(Color.parseColor("#070B14"));
+        root.addView(webView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        initNativeArabicTts();
 
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -194,7 +231,63 @@ public class MainActivity extends Activity {
         webView.loadUrl(LOCAL_APP_URL);
     }
 
+    private void initNativeArabicTts() {
+        try {
+            tts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS && tts != null) {
+                    int res = tts.setLanguage(new Locale("ar", "EG"));
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        res = tts.setLanguage(new Locale("ar"));
+                    }
+                    ttsReady = (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED);
+                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String utteranceId) {}
+                        @Override public void onDone(String utteranceId) { notifyTtsDone(utteranceId); }
+                        @Override public void onError(String utteranceId) { notifyTtsDone(utteranceId); }
+                    });
+                }
+            });
+        } catch (Exception ignored) {
+            ttsReady = false;
+        }
+    }
+
+    private void notifyTtsDone(final String uttId) {
+        if (webView == null) return;
+        runOnUiThread(() -> {
+            String safe = uttId == null ? "" : uttId.replace("'", "");
+            webView.evaluateJavascript("window.__kemetNativeTtsDone && window.__kemetNativeTtsDone('" + safe + "');", null);
+        });
+    }
+
     private class NativeBridge {
+        @JavascriptInterface
+        public boolean isTtsReady() {
+            return ttsReady && tts != null;
+        }
+
+        @JavascriptInterface
+        public boolean speakArabic(String text, float pitch, float rate, String uttId) {
+            if (!ttsReady || tts == null || text == null || text.trim().isEmpty()) return false;
+            try {
+                tts.setPitch(Math.max(0.55f, Math.min(1.65f, pitch)));
+                tts.setSpeechRate(Math.max(0.65f, Math.min(1.45f, rate)));
+                Bundle params = new Bundle();
+                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+                int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, uttId == null ? "utt" : uttId);
+                return r == TextToSpeech.SUCCESS;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void stopSpeak() {
+            try {
+                if (tts != null) tts.stop();
+            } catch (Exception ignored) {}
+        }
+
         @JavascriptInterface
         public void saveBase64(String dataUrl, String filename) {
             try {
@@ -239,6 +332,14 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            if (tts != null) { tts.stop(); tts.shutdown(); }
+        } catch (Exception ignored) {}
+        super.onDestroy();
     }
 }
 JAVA
