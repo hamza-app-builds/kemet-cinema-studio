@@ -353,7 +353,7 @@ export default {
           const keep=parts.filter(x=>/age|years|hair|wearing|shirt|dress|sweater|jeans|pants|galabeya|accessory|locket|wristband|skin/i.test(x));
           return (keep.length?keep:parts).join(", ").slice(0,68); };
         chars.forEach(c=>{ c.visual_dna_en=compactDna(c); });
-        const sig=chars.slice(0,2).map(c=>String((c.visual_dna_en||"")+", "+(c.wardrobe||"")).replace(/[\u0600-\u06FF]+/g,"").replace(/\s+/g," ").replace(/,\s*$/,"").slice(0,62)).filter(Boolean).join(" AND ");
+        const sig=chars.slice(0,2).map(c=>{const seen=new Set();return String((c.visual_dna_en||"")+", "+(c.wardrobe||"")).replace(/[\u0600-\u06FF]+/g,"").split(",").map(t=>t.trim()).filter(t=>t&&!seen.has(t.toLowerCase())&&seen.add(t.toLowerCase())).join(", ").slice(0,62).replace(/,\s*[^,]*$/,"");}).filter(Boolean).join(" AND ");
         const locShort=String(p.locations?.[0]?.description_en||"").replace(/[\u0600-\u06FF]+/g,"").slice(0,60);
         const lightCount={}; slides.forEach(x=>{ if(x.light) lightCount[x.light]=(lightCount[x.light]||0)+1; });
         let lockedLight=Object.entries(lightCount).sort((a,b)=>b[1]-a[1])[0]?.[0]||"dawn_gold";
@@ -547,7 +547,7 @@ export default {
       // gen.pollinations.ai route 401s with our key, so try the key as ?token=
       // on the legacy route first, then anonymous.
       {
-        const pollUrl = (tok) => `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${iw}&height=${ih}&seed=${seed}&model=flux&nologo=true&referrer=kemet-cinema${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
+        const pollUrl = (tok) => `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${iw}&height=${ih}&seed=${seed}&nologo=true&referrer=kemet-cinema${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
         const pollTry = async (tok, label) => {
           tried.push(label);
           const r = await fetch(pollUrl(tok), { signal: AbortSignal.timeout(60000) });
