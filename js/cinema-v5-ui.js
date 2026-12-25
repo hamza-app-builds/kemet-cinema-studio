@@ -656,9 +656,9 @@
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
-            <span class="badge ${isAdm ? "badge-gold" : "badge-teal"}">${u ? (isAdm ? "👑 المدير العام — صلاحيات كاملة" : "👤 حساب مسجّل بالإيميل") : "🔓 وضع الضيف (سجّل بإيميلك لحفظ شغلك)"}</span>
+            <span class="badge ${isAdm ? "badge-gold" : "badge-teal"}">${u ? (isAdm ? "👑 وضع إدارة محلي — غير موثوق خادميًا" : "👤 ملف محلي مرتبط بالإيميل") : "🔓 وضع الضيف (حفظ محلي على الجهاز)"}</span>
             <h2 style="margin:5px 0 2px">${u ? `${esc(u.name)} (${esc(u.email)})` : "حسابك ومشاريعك ومواقع التوليد"}</h2>
-            <p class="muted" style="margin:0;font-size:0.82rem">كل مشاريعك ومفاتيحك في مواقع التوليد المجانية وحصصك اليومية والووتر مارك محفوظة ومربوطة بإيميلك.</p>
+            <p class="muted" style="margin:0;font-size:0.82rem">الحساب والمشاريع محفوظة محليًا على الجهاز فقط. لا يوجد حتى الآن تسجيل دخول خادمي أو مزامنة آمنة بين الأجهزة؛ لا تعتبر صلاحيات الإدارة المحلية حماية أمنية.</p>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${u ? `
@@ -682,12 +682,12 @@
       <section class="card card-teal">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
           <div>
-            <span class="badge badge-teal">🏦 AI ACCOUNTS & DAILY QUOTA VAULT</span>
-            <h3 style="margin:4px 0 0">خزنة حسابات مواقع التوليد وإدارة الحصص اليومية</h3>
+            <span class="badge badge-teal">⚡ LOCAL-ONLY MODE</span>
+            <h3 style="margin:4px 0 0">أدوات الاستوديو المحلية</h3>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="resetQuotaBtn">🔄 تصفير عدّاد اليوم</button>
+          
         </div>
-        <p class="muted" style="margin:0 0 12px;font-size:0.82rem">أدخل روابط أو مفاتيح حساباتك المجانية مرة واحدة — الموقع بيحفظها داخل حسابك، بيتعامل معاها تلقائيًا بسلسلة بدائل ذكية (Gemini → Groq → OpenRouter → Cloudflare FLUX → HF Wan 2.2)، وبيحسبلك الحصة المتبقية يوميًا بصراحة!</p>
+        <p class="muted" style="margin:0 0 12px;font-size:0.82rem">التوليد السحابي ومفاتيح API متوقفين في فرع الاختبار لحين ضمان عدم وجود رسوم وتأمين المصادقة والحصص. لا تدخل مفاتيحك هنا. الأدوات المحلية لا ترسل طلبات لمزودي AI.</p>
 
         <div class="grid-2">
           ${quotas.map((q) => {
@@ -705,11 +705,11 @@
                 <input class="inp ltr prov-inp" data-pid="${q.id}" type="${q.type === "key" ? "password" : "text"}" value="${esc(val)}" placeholder="${esc(q.placeholder)}" style="flex:1;padding:6px 8px;font-size:0.78rem" />
                 <button type="button" class="btn btn-gold btn-sm save-prov-btn" data-pid="${q.id}">حفظ</button>
               </div>`}
-              <div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-top:6px;color:#94A3B8">
+              ${isLocal ? "" : `<div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-top:6px;color:#94A3B8">
                 <span>مستهلك اليوم: <strong style="color:#FDE68A" data-quota-used="${esc(q.id)}">${q.used}</strong></span>
                 <span>المتبقي: <strong style="color:#5EEAD4">${q.remaining}</strong> ${esc(q.unit)}</span>
               </div>
-              <div class="prog-bar" style="height:6px;margin-top:4px"><div class="prog-fill" style="width:${q.pct}%"></div></div>
+              <div class="prog-bar" style="height:6px;margin-top:4px"><div class="prog-fill" style="width:${q.pct}%"></div></div>`}
             </div>`;
           }).join("")}
         </div>
