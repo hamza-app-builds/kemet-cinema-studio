@@ -962,7 +962,31 @@
       };
     });
 
-    // Auto-Split Script & AI Split
+  
+  // ===== Production Manager: job queue, progress, ETA, banner on entry =====
+  const JOB_KEY = "kemet_production_jobs_v1";
+  function loadJobs(){ try { return JSON.parse(localStorage.getItem(JOB_KEY) || "[]"); } catch(_){ return []; } }
+  function saveJob(job){
+    const jobs = loadJobs().filter((j)=>j.id!==job.id); jobs.unshift(job);
+    try { localStorage.setItem(JOB_KEY, JSON.stringify(jobs.slice(0,20))); } catch(_){}
+    const w = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker")||"").replace(/\/$/,"");
+    if (w) fetch(`${w}/api/jobs`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(job) }).catch(()=>{});
+    showManagerBanner();
+  }
+  function showManagerBanner(){
+    const jobs = loadJobs(); if (!jobs.length) return;
+    let el = document.getElementById("kemetManagerBanner");
+    if (!el) { el = document.createElement("div"); el.id="kemetManagerBanner";
+      el.style.cssText="position:fixed;bottom:14px;inset-inline:14px;z-index:9999;background:#14100a;color:#f5d98b;border:1px solid #c9a227;border-radius:14px;padding:12px 16px;font-size:0.9rem;box-shadow:0 8px 30px rgba(0,0,0,.45)";
+      document.body.appendChild(el); }
+    const j = jobs[0];
+    el.innerHTML = j.done
+      ? `🎬 <b>مدير الإنتاج:</b> «${j.title}» خلص ١٠٠٪ وجاهز للتحميل من استوديو الإنتاج بالصور. <button onclick="this.parentElement.remove()" style="float:left">✕</button>`
+      : `🎬 <b>مدير الإنتاج:</b> «${j.title}» في خط الإنتاج — ${j.stage} · تم ${j.percent}٪ · فاضل تقريبًا ${j.etaMin} دقيقة. الشغل محفوظ، تقدر تقفل وترجع. <button onclick="this.parentElement.remove()" style="float:left">✕</button>`;
+  }
+  window.KEMET_MANAGER = { loadJobs, saveJob, showManagerBanner };
+  setTimeout(showManagerBanner, 1200);
+  // Auto-Split Script & AI Split
     const autoSplit = document.getElementById("psAutoSplitBtn");
     if (autoSplit) {
       autoSplit.onclick = () => {
@@ -983,7 +1007,11 @@
         const statusEl = document.getElementById("psOneButtonStatus");
         const say = (m) => { if (statusEl) statusEl.textContent = m; setSt(m); };
         aiSplit.disabled = true;
+        const jobId = `job_${Date.now()}`; const jobStart = Date.now();
+        const job = (stage, percent, done=false) => { const elapsed=(Date.now()-jobStart)/60000; const eta = percent>2 ? Math.max(1, Math.round(elapsed/percent*(100-percent))) : 5;
+          window.KEMET_MANAGER?.saveJob({ id: jobId, title: proj.title || txt.slice(0,60), owner: window.KEMET_ACCOUNTS?.getCurrentEmail?.()||"", stage, percent, etaMin: eta, done }); };
         try {
+          job("استلام البرومبت وتقسيم الشغل على المواقع", 3);
           // 1) Directing plan: scenes, dialogue, camera, effects, music, voices
           say("🎬 ١/٤: كتابة خطة الإخراج والسيناريو والحوار والمؤثرات...");
           const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(txt, { mode: proj.mode });
@@ -1062,11 +1090,11 @@
               }
             }
           } catch (_) {}
-          say("🎥 ٤/٤: المونتاج والإخراج السينمائي وتصدير الفيديو...");
+          job("المونتاج والإخراج النهائي والتصدير", 85); say("🎥 ٤/٤: المونتاج والإخراج السينمائي وتصدير الفيديو...");
           const res = await ps.playPhotoMovie({ canvas: canvas2, proj, recordVideo: true, onStatus: say, onProgress: setPr });
           if (res && res.exported && res.blobUrl) {
             LAST_EXPORTED_PHOTO_VIDEO = res;
-            say(`✅ الفيديو جاهز: ${res.filename} · ${res.sizeKb} KB`);
+            job("انتهى الإنتاج والتجميع والإخراج النهائي", 100, true); say(`✅ الفيديو جاهز: ${res.filename} · ${res.sizeKb} KB`);
             toast(`🎉 الفيديو الكامل جاهز (${res.sizeKb} KB) بأصوات مصرية ومؤثرات ومونتاج!`);
           } else {
             say("⚠️ المشاهد والأصوات جاهزة، تعذر التصدير في هذا المتصفح — اضغط تصدير لإعادة المحاولة.");
