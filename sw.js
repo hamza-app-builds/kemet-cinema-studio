@@ -55,7 +55,7 @@ function isCacheableAsset(request, url) {
   if (request.mode === "navigate") return true;
   // Cache only versioned/static app resources. Never cache arbitrary same-origin
   // GETs (which may contain private account or user-specific data).
-  if (!/\\.(?:css|js|mjs|json|webmanifest|svg|png|jpe?g|webp|gif|woff2?)$/i.test(url.pathname)) return false;
+  if (!/\.(?:css|js|mjs|json|webmanifest|svg|png|jpe?g|webp|gif|woff2?)$/i.test(url.pathname)) return false;
   return true;
 }
 
@@ -70,7 +70,7 @@ self.addEventListener("fetch", (e) => {
       try {
         const response = await fetch(e.request);
         const cacheControl = response.headers.get("Cache-Control") || "";
-        if (response.ok && !/\\b(?:private|no-store)\\b/i.test(cacheControl)) {
+        if (response.ok && !/\b(?:private|no-store)\b/i.test(cacheControl)) {
           await cache.put(e.request, response.clone());
         }
         return response;
