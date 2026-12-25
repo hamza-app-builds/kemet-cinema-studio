@@ -1,4 +1,4 @@
-const CACHE = "kemet-cinema-v20261225c25";
+const CACHE = "kemet-cinema-v20261225c26";
 const ASSETS = [
   "./",
   "./index.html",
