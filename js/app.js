@@ -639,12 +639,14 @@ ${scTxt}`;
     try {
       setProg(15, "⚡ ١/٥: تحليل البرومبت وتجهيز الأبطال والـ ٤٠ صوت واللوكيشنات...");
       let parsedJson = null;
+      let generationSource = "offline-template";
       const trimmed = String(rawInput || "").trim();
       if (trimmed.startsWith("{")) {
         try { parsedJson = JSON.parse(trimmed); } catch (_) {}
       }
 
       if (parsedJson && Array.isArray(parsedJson.characters) && Array.isArray(parsedJson.scenes)) {
+        generationSource = "imported-project";
         PROJECT = ensureProjectDefaults(parsedJson);
       } else {
         let filled = null;
@@ -661,6 +663,7 @@ ${scTxt}`;
         }
 
         if (filled) {
+          generationSource = "cloud-ai";
           filled.characters = filled.characters.map((c, i) => ({
             ...c, id: c.id || `c${i + 1}`, seed: Number(c.seed) || (440000 + i * 71231), photo: "",
           }));
@@ -708,10 +711,15 @@ ${scTxt}`;
       runContinuityAutoFix(false);
       saveProject();
 
-      setProg(100, `✅ ٥/٥: اكتمل إنتاج «${PROJECT.seriesTitle}» — جاهز في شاشة المونتاج!`);
+      const sourceLabel = generationSource === "cloud-ai"
+        ? "تم إنشاء السيناريو عبر خدمة AI متصلة"
+        : generationSource === "imported-project"
+          ? "تم تحميل مشروع جاهز من ملف"
+          : "تم إنشاء السيناريو محليًا بقوالب الاستوديو — وليس توليد AI سحابي";
+      setProg(100, `✅ ٥/٥: ${sourceLabel}. «${PROJECT.seriesTitle}» جاهز في شاشة المونتاج.`);
       clearInterval(timerId);
       PIPELINE_STATUS.active = false;
-      showToast(`🎉 اكتمل إنتاج «${PROJECT.seriesTitle}»! فتحتلك استوديو المونتاج الآن.`);
+      showToast(`🎬 ${sourceLabel}. فتحتلك استوديو المونتاج.`);
       if (openPlayerAfter) switchTab("director");
       else render();
     } catch (err) {
