@@ -25,6 +25,8 @@ jobs:
         run: |
           node --check worker/src/index.js
           node --check js/cinema-accounts.js
+          node --check js/cinema-audio.js
           node --check js/cinema-v5-ui.js
+          node --check js/app.js
       - name: Run source-level regression tests
         run: node --test tests/*.test.cjs
