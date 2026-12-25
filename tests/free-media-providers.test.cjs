@@ -40,7 +40,7 @@ test("media setup UI warns against paid Cloudflare plans and keeps credentials d
 });
 
 test("Azure Speech SSML includes the required synthesis namespace", () => {
-  assert.match(audio, /xmlns="http:\/\/www\\.w3\\.org\/2001\/10\/synthesis"/);
+  assert.match(audio, /xmlns="http:\/\/www\.w3\.org\/2001\/10\/synthesis"/);
 });
 
 test("Azure Speech uses a serialized conservative per-tab F0 request guard", () => {
