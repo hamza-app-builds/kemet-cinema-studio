@@ -312,7 +312,7 @@ export default {
           nvidia_nim: { configured: !!env.NVIDIA_API_KEY, limit: "free developer tier, ~40 RPM" },
           sambanova: { configured: !!env.SAMBANOVA_API_KEY, limit: "20 req/day free, no card" },
           cohere: { configured: !!env.COHERE_API_KEY, limit: "1,000 calls/month trial, non-commercial" },
-          pollinations: { configured: !!env.POLLINATIONS_API_KEY, limit: "Quest Pollen free balance" },
+          pollinations: { configured: true, limit: "legacy endpoint free 16:9+seed, anon 1 img/45s with wait-retry; key raises limit" },
           elevenlabs_voice: { configured: !!env.ELEVENLABS_API_KEY, limit: "10k credits/month free, non-commercial" },
         },
       });
@@ -538,10 +538,57 @@ export default {
       const iw = Number(body.width) || (vertical0 ? 720 : 1280);
       const ih = Number(body.height) || (vertical0 ? 1280 : 720);
       const seed = Number(body.seed) || 441821;
-      // Source 1b: Gemini image (existing free key; Workers AI neurons and
-      // Pollinations key both exhausted/invalid 2026-12-25, verified live)
-      if (env.GEMINI_API_KEY) {
-        for (const gm of ["gemini-2.5-flash-image","gemini-3.1-flash-image-preview","gemini-2.0-flash-preview-image-generation"]) {
+      // Source 1a: Pollinations legacy endpoint FIRST (verified live 2026-12-25):
+      // free, honours 16:9 + seed (character/composition control FLUX-square lacks).
+      // Anonymous tier = 1 image/45s per network -> on 402 wait the stated
+      // retry-after once (bounded 50s) instead of failing the slide. The keyed
+      // gen.pollinations.ai route 401s with our key, so try the key as ?token=
+      // on the legacy route first, then anonymous.
+      {
+        const pollUrl = (tok) => `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${iw}&height=${ih}&seed=${seed}&nologo=true&referrer=kemet-cinema${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
+        const pollTry = async (tok, label) => {
+          tried.push(label);
+          const r = await fetch(pollUrl(tok), { signal: AbortSignal.timeout(60000) });
+          const ct = r.headers.get("content-type") || "";
+          if (r.ok && ct.startsWith("image/")) {
+            const ab = await r.arrayBuffer(); const bytes = new Uint8Array(ab);
+            if (bytes.length > 5000) {
+              let bin = ""; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+              return json({ ok: true, provider: "Pollinations " + label, width: iw, height: ih, seed, image: `data:${ct.split(";")[0]};base64,${btoa(bin)}`, tried });
+            }
+            tried.push(label + ":tiny"); return null;
+          }
+          const txt = await r.text().catch(() => "");
+          tried.push(`${label}:${r.status}`);
+          const m = txt.match(/Retry after (\d+)s/);
+          return m ? { waitSec: Math.min(Number(m[1]) + 2, 50) } : null;
+        };
+        try {
+          // Key currently 402s (no pollen balance): breaker skips it for 6h
+          // after first 402, and its retry-after drives the anon wait directly
+          // (no redundant anon 402 roundtrip per slide).
+          let keyDown = false;
+          try { keyDown = !!(env.KEMET_KV && await env.KEMET_KV.get("img:poll-key-down")); } catch (_) {}
+          let out = (env.POLLINATIONS_API_KEY && !keyDown) ? await pollTry(env.POLLINATIONS_API_KEY, "pollinations-key") : null;
+          if (out && out instanceof Response) return out;
+          if (out && out.waitSec && env.KEMET_KV) { try { await env.KEMET_KV.put("img:poll-key-down", String(Date.now()), { expirationTtl: 21600 }); } catch (_) {} }
+          if (!out) {
+            out = await pollTry("", "pollinations-anon");
+            if (out && out instanceof Response) return out;
+          }
+          if (out && out.waitSec) {
+            await new Promise((res) => setTimeout(res, out.waitSec * 1000));
+            out = await pollTry("", "pollinations-anon-retry");
+            if (out && out instanceof Response) return out;
+          }
+        } catch (e) { tried.push("pollinations:" + String(e).slice(0, 60)); }
+      }
+      // Source 1b: Gemini image, KV circuit breaker on 429 (daily free image
+      // quota exhausted 2026-12-25; retrying 3 models per slide only stalls).
+      let gemImgDown = false;
+      try { gemImgDown = !!(env.KEMET_KV && await env.KEMET_KV.get("img:gemini-down")); } catch (_) {}
+      if (env.GEMINI_API_KEY && !gemImgDown) {
+        for (const gm of ["gemini-2.5-flash-image","gemini-3.1-flash-image-preview"]) {
           tried.push(gm);
           try {
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
@@ -554,23 +601,9 @@ export default {
               const part = (j?.candidates?.[0]?.content?.parts || []).find(x => x.inlineData?.data);
               if (part) return json({ ok: true, provider: "Gemini " + gm, width: iw, height: ih, seed, image: `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`, tried });
               tried.push(gm + ":no-image");
-            } else tried.push(`${gm}:${r.status}:${(await r.text()).slice(0,120)}`);
+            } else { tried.push(`${gm}:${r.status}`); if (r.status === 429 && env.KEMET_KV) { try { await env.KEMET_KV.put("img:gemini-down", String(Date.now()), { expirationTtl: 21600 }); } catch (_) {} break; } }
           } catch (e) { tried.push(gm + ":" + String(e).slice(0, 60)); }
         }
-      }
-      // Source 2: Pollinations FIRST when keyed: it honours 16:9 size + seed.
-      // Workers FLUX schnell ignores seed/size and returns square 1024 (verified
-      // 2026-12-25), which broke aspect + character consistency, so it is fallback.
-      if (env.POLLINATIONS_API_KEY) {
-        tried.push("pollinations");
-        try {
-          const r = await fetch(`https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?width=${iw}&height=${ih}&seed=${seed}&nologo=true`, { signal: AbortSignal.timeout(40000), headers: { Authorization: `Bearer ${env.POLLINATIONS_API_KEY}` } });
-          if (r.ok) {
-            const ab = await r.arrayBuffer(); let bin = ""; const bytes = new Uint8Array(ab);
-            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-            return json({ ok: true, provider: "Pollinations", width: iw, height: ih, seed, image: `data:image/jpeg;base64,${btoa(bin)}`, tried });
-          } else tried.push(`pollinations:${r.status}`);
-        } catch (_) { tried.push("pollinations:timeout"); }
       }
       // Source 3: Hugging Face free inference FLUX (honours seed-ish variety)
       if (env.HF_TOKEN) {
@@ -719,9 +752,12 @@ export default {
               const bin = atob(b64);
               const pcm = new Uint8Array(bin.length);
               for (let i = 0; i < bin.length; i++) pcm[i] = bin.charCodeAt(i);
-              return new Response(pcmToWav(pcm), {
+              // Gemini TTS inlineData is already a complete WAV (verified
+              // 2026-12-25: double RIFF header); wrap only raw PCM.
+              const isWav = pcm.length > 44 && pcm[0] === 0x52 && pcm[1] === 0x49 && pcm[2] === 0x46 && pcm[3] === 0x46;
+              return new Response(isWav ? pcm : pcmToWav(pcm), {
                 status: 200,
-                headers: { "Content-Type": "audio/wav", "X-Kemet-Voice": persona.id, ...CORS },
+                headers: { "Content-Type": "audio/wav", "X-Kemet-Voice": persona.id, "X-Kemet-Engine": "gemini-tts", ...CORS },
               });
             }
           }
