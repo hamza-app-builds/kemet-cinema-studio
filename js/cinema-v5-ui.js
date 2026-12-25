@@ -687,7 +687,7 @@
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="resetQuotaBtn">🔄 تصفير عدّاد اليوم</button>
         </div>
-        <p class="muted" style="margin:0 0 12px;font-size:0.82rem">أدخل مفاتيح Gemini Free أو Groq Free أو OpenRouter Free فقط. الترتيب يجرب المجاني فقط، وOpenRouter يستخدم openrouter/free. حدود Gemini وGroq تختلف حسب الحساب والموديل؛ مزود الخدمة هو المرجع النهائي. لا يوجد fallback مدفوع.</p>
+        <p class="muted" style="margin:0 0 12px;font-size:0.82rem">اربط خدمات مجانية فقط: Gemini/Groq/OpenRouter للنص، Azure Speech F0 للصوت المصري (المنطقة|المفتاح، 500 ألف حرف شهريًا)، وCloudflare Workers AI للصور (FREE|Account ID|Token، حساب Workers Free فقط، 10 آلاف Neurons يوميًا). مفاتيح BYOK تُحفظ على جهازك في المتصفح؛ لا تشاركها ولا تستخدم حسابًا عليه Billing أو ترقية مدفوعة. لا يوجد fallback مدفوع.</p>
 
         <div class="grid-2">
           ${quotas.map((q) => {
