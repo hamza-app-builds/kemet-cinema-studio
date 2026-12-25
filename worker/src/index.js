@@ -1,9 +1,8 @@
 /* =========================================================================
- * ☁️ KEMET Cinema AI v5.0 — Free Cloudflare Worker Engine Proxy
- * Deploy FREE on Cloudflare Workers (100,000 req/day + 10,000 AI neurons/day!)
- * No server-side provider secrets are currently used.
+ * KEMET Cinema AI — isolated safety-first Worker API
+ * No server-side provider secrets or metered inference are currently used.
  * Endpoints:
- *   GET  /api/quota       -> Daily free quota counters & configured providers
+ *   GET  /api/quota       -> provider pause status
  *   POST /api/plan        -> paused until authenticated free-tier safeguards exist
  *   POST /api/image       -> paused until authenticated free-tier safeguards exist
  *   POST /api/video       -> disabled until non-billable inference is verified
@@ -19,11 +18,7 @@ const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...CORS } });
 
 /* =========================================================================
- * 🎙️ مخزن الأصوات المصرية الحقيقية — Egyptian Voice Vault
- * Real Egyptian-dialect personas performed by Gemini TTS (Egyptian Arabic
- * is a listed locale) with a fixed base voice + performance style per
- * persona, so a character keeps the same voice across every episode.
- * Salma/Shakir (ar-EG) personas map to the closest Gemini base voices.
+ * 🎙️ كتالوج الأصوات — Metadata only; no TTS provider is called.
  * ========================================================================= */
 const EGYPTIAN_VOICES = [
   { id: "salma", name: "سلمى — راوية مصرية", gender: "female", base: "Kore", style: "warm Egyptian female narrator, natural Cairo dialect, clear and expressive" },
@@ -40,23 +35,37 @@ const EGYPTIAN_VOICES = [
   { id: "comic", name: "كوميدي شعبي", gender: "male", base: "Achird", style: "Egyptian shaabi comedian, playful timing, exaggerated reactions" },
 ];
 
-function pcmToWav(pcmBytes, sampleRate = 24000) {
-  const header = new ArrayBuffer(44);
-  const v = new DataView(header);
-  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
-  writeStr(0, "RIFF"); v.setUint32(4, 36 + pcmBytes.length, true); writeStr(8, "WAVE");
-  writeStr(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  writeStr(36, "data"); v.setUint32(40, pcmBytes.length, true);
-  const out = new Uint8Array(44 + pcmBytes.length);
-  out.set(new Uint8Array(header), 0); out.set(pcmBytes, 44);
-  return out;
-}
 
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/agent" && request.method === "GET") {
+      return json({
+        ok: true,
+        name: "Kemet Cinema AI",
+        status: "safety_limited",
+        endpoints: {
+          quota: "GET /api/quota",
+          voices: "GET /api/voices (metadata only)",
+          review: "POST /api/review (local rules only)",
+          plan: "POST /api/plan (paused)",
+          image: "POST /api/image (paused)",
+          tts: "POST /api/tts (paused)",
+          video: "POST /api/video (paused)",
+          jobs: "GET/POST /api/jobs (paused)",
+          proxyFetch: "POST /api/proxy-fetch (paused)"
+        }
+      });
+    }
+
+    // Cloud job persistence must not accept client-supplied owner identifiers.
+    // Keep every method closed until server-verified sessions and ownership
+    // checks are implemented against the reconciled D1 schema.
+    if (url.pathname === "/api/jobs") {
+      return json({ ok: false, code: "AUTH_REQUIRED", error: "Cloud job storage is paused until secure server-side authentication is implemented." }, 503);
+    }
 
     // External key-linking is intentionally disabled. A shared KV key store
     // cannot isolate credentials between users; only server-owned, explicitly
@@ -130,6 +139,6 @@ export default {
       }, 503);
     }
 
-    return json({ ok: true, service: "KEMET Cinema AI Free Worker v5.6", endpoints: ["/api/quota", "/api/plan", "/api/image", "/api/tts", "/api/video", "/api/proxy-fetch"] });
+    return json({ ok: false, code: "NOT_FOUND", error: "API route not found." }, 404);
   },
 };
