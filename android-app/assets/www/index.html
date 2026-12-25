@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>كميت — KEMET Cinema AI v2.5 PRO | استوديو إنتاج وإخراج ومونتاج المسلسلات المصرية</title>
-  <meta name="description" content="استوديو كميت للسينما بالذكاء الصناعي v2.5 PRO: إنتاج تلقائي من برومبت بعداد تقدم، مشغل فيديو داخلي مع لوحة إخراج ومونتاج ومكساج وهندسة صوتية تحت الشاشة، معاينة تشغيل/إيقاف لكل صوت ولوكيشن وإكسسوار، معاينة برومو للبرومبت، ٤٠ صوت مصري و٣٨٤٠+ لوكيشن." />
+  <title>كميت — KEMET Cinema AI v3.0 ULTRA | استوديو إنتاج وإخراج المسلسلات المصرية</title>
+  <meta name="description" content="استوديو كميت سينما AI v3.0 ULTRA: خط زمن مونتاج ٤ تراكات زي CapCut، تحريك وجوه وشفاه MP4 عبر GPU مجاني، خريطة ٣٠ حلقة رمضان، تتر وأغنية مسلسل، ترجمة كاريوكي TikTok و 1080p MP4، مكساج بـ Auto-Ducking، ٤٠ صوت مصري و٣٨٤٠+ لوكيشن." />
   <meta name="theme-color" content="#0B1120" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261225c3" />
+  <link rel="stylesheet" href="styles.css?v=20261225c4" />
 </head>
 <body>
   <header class="topbar">
@@ -20,8 +20,8 @@
       <div class="brand">
         <img src="icons/icon.svg" alt="كميت" width="40" height="40" class="brand-logo" />
         <div>
-          <div class="brand-title">كميت <span class="gold">KEMET CINEMA AI</span> <span class="badge badge-gold">v2.5 PRO</span></div>
-          <div class="brand-sub">إنتاج · إخراج · مونتاج · مكساج وهندسة صوتية · أونلاين + أوفلاين</div>
+          <div class="brand-title">كميت <span class="gold">KEMET CINEMA AI</span> <span class="badge badge-gold">v3.0 ULTRA</span></div>
+          <div class="brand-sub">٤ تراكات مونتاج · ٣٠ حلقة رمضان · 1080p MP4 · Auto-Ducking · تحريك شفاه GPU</div>
         </div>
       </div>
       <div class="topbar-actions">
@@ -32,21 +32,21 @@
           📂 فتح
           <input type="file" id="importProjInp" accept=".json" hidden />
         </label>
-        <a class="btn btn-gold btn-sm" href="downloads/kemet-cinema-ai.apk" download="Kemet-Cinema-AI-v2.5.apk">📱 تحميل التطبيق APK</a>
+        <a class="btn btn-gold btn-sm" href="downloads/kemet-cinema-ai.apk" download="Kemet-Cinema-AI-v3.0-ULTRA.apk">📱 تحميل التطبيق APK</a>
       </div>
     </div>
   </header>
 
   <nav class="studio-tabs-bar" aria-label="أقسام الاستوديو">
     <div class="container studio-tabs" id="studioTabs">
-      <button type="button" class="stab active" data-tab="autopilot">⚡ المخرج الآلي والأجزاء</button>
-      <button type="button" class="stab" data-tab="director">🎬 المشغّل والمونتاج والمكساج</button>
-      <button type="button" class="stab" data-tab="cast">👥 الأبطال (٤٠ صوت)</button>
+      <button type="button" class="stab active" data-tab="autopilot">⚡ المخرج الآلي والـ ٣٠ حلقة</button>
+      <button type="button" class="stab" data-tab="director">🎬 المشغّل و٤ تراكات مونتاج</button>
+      <button type="button" class="stab" data-tab="cast">👥 الأبطال (٤٠ صوت + استنساخ)</button>
       <button type="button" class="stab" data-tab="locations">📍 اللوكيشنات (٣٨٤٠+)</button>
       <button type="button" class="stab" data-tab="wardrobe">👗 الملابس والإكسسوارات</button>
       <button type="button" class="stab" data-tab="scenes">📝 المشاهد والحوار</button>
       <button type="button" class="stab" data-tab="prompts">✨ البرومبت الماستر والبرومو</button>
-      <button type="button" class="stab" data-tab="cloudgpu">☁️ GPU مجاني</button>
+      <button type="button" class="stab" data-tab="cloudgpu">☁️ GPU v3.0 (شفاه + MP4)</button>
     </div>
   </nav>
 
@@ -54,9 +54,11 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="js/cinema-catalog.js?v=20261225c3" defer></script>
-  <script src="js/cinema-audio.js?v=20261225c3" defer></script>
-  <script src="js/cinema-engine.js?v=20261225c3" defer></script>
-  <script src="js/app.js?v=20261225c3" defer></script>
+  <script src="js/cinema-catalog.js?v=20261225c4" defer></script>
+  <script src="js/cinema-audio.js?v=20261225c4" defer></script>
+  <script src="js/cinema-season.js?v=20261225c4" defer></script>
+  <script src="js/cinema-timeline.js?v=20261225c4" defer></script>
+  <script src="js/cinema-engine.js?v=20261225c4" defer></script>
+  <script src="js/app.js?v=20261225c4" defer></script>
 </body>
 </html>

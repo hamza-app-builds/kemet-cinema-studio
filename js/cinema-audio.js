@@ -35,8 +35,20 @@
     midDb: 0,
     trebleDb: 1,
     compressorOn: true,
+    autoDucking: true,
     speed: 1.0,
   };
+
+  function applyMusicDucking(isTalking) {
+    if (!ctx || !musicBus) return;
+    const target = MIX.autoDucking && isTalking ? MIX.musicVol * 0.28 : MIX.musicVol;
+    try {
+      musicBus.gain.cancelScheduledValues(ctx.currentTime);
+      musicBus.gain.linearRampToValueAtTime(Math.max(0.02, target), ctx.currentTime + 0.14);
+    } catch (_) {
+      musicBus.gain.value = target;
+    }
+  }
 
   function ensureAudio() {
     if (!ctx) {
@@ -238,15 +250,49 @@
       src.start();
     });
 
+    applyMusicDucking(true);
+    const finishSpeech = (dur) => {
+      applyMusicDucking(false);
+      if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+      return { durationMs: dur };
+    };
+
     if (customAudioDataUrl && customAudioDataUrl.startsWith("data:audio")) {
       try {
         const resp = await fetch(customAudioDataUrl);
         const ab = await resp.arrayBuffer();
         const decoded = await ac.decodeAudioData(ab);
-        return await playBufferThroughDSP(decoded);
+        const res = await playBufferThroughDSP(decoded);
+        return finishSpeech(res.durationMs);
       } catch (_) {}
     }
 
+    // 1. Free Cloud GPU v3.0 Neural Egyptian TTS (/tts-egyptian) if connected!
+    const gpuUrl = (localStorage.getItem("kemet_cinema_gpu_url_v1") || "").trim();
+    if (gpuUrl) {
+      try {
+        const r = await fetch(`${gpuUrl.replace(/\/$/, "")}/tts-egyptian`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: clean.slice(0, 480),
+            gender: vp.gender === "female" ? "female" : "male",
+            rate: `${Math.round(((vp.rate || 1.0) - 1) * 100) >= 0 ? "+" : ""}${Math.round(((vp.rate || 1.0) - 1) * 100)}%`,
+            pitch: `${Math.round((vp.detune || 0) / 10) >= 0 ? "+" : ""}${Math.round((vp.detune || 0) / 10)}Hz`,
+          }),
+        });
+        if (r.ok) {
+          const ab = await r.arrayBuffer();
+          if (ab.byteLength > 400) {
+            const decoded = await ac.decodeAudioData(ab);
+            const res = await playBufferThroughDSP(decoded);
+            return finishSpeech(res.durationMs);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. Cloudflare Pages Neural Egyptian TTS (/api/tts)
     try {
       const qs = new URLSearchParams({ text: clean.slice(0, 460), lang: vp.tts || "ar-eg-m", rate: "1.0" });
       const res = await fetch(`/api/tts?${qs.toString()}`);
@@ -254,11 +300,13 @@
         const ab = await res.arrayBuffer();
         if (ab.byteLength > 400) {
           const decoded = await ac.decodeAudioData(ab);
-          return await playBufferThroughDSP(decoded);
+          const out = await playBufferThroughDSP(decoded);
+          return finishSpeech(out.durationMs);
         }
       }
     } catch (_) {}
 
+    // 3. Offline Egyptian SpeechSynthesis Fallback + Lip-Sync Envelope
     const estMs = Math.max(1500, Math.min(7200, Math.round((clean.length * 75) / (MIX.speed || 1.0))));
     syntheticTalkUntil = Date.now() + estMs;
     if ("speechSynthesis" in window) {
@@ -275,8 +323,7 @@
             if (!done) {
               done = true;
               syntheticTalkUntil = 0;
-              if (tag && currentPlayingTag === tag) currentPlayingTag = "";
-              resolve({ durationMs: estMs });
+              resolve(finishSpeech(estMs));
             }
           };
           u.onend = finish;
@@ -284,18 +331,13 @@
           setTimeout(finish, estMs + 1200);
           window.speechSynthesis.speak(u);
         } catch (_) {
-          setTimeout(() => {
-            syntheticTalkUntil = 0;
-            if (tag && currentPlayingTag === tag) currentPlayingTag = "";
-            resolve({ durationMs: estMs });
-          }, estMs);
+          setTimeout(() => { syntheticTalkUntil = 0; resolve(finishSpeech(estMs)); }, estMs);
         }
       });
     }
     await new Promise((r) => setTimeout(r, estMs));
     syntheticTalkUntil = 0;
-    if (tag && currentPlayingTag === tag) currentPlayingTag = "";
-    return { durationMs: estMs };
+    return finishSpeech(estMs);
   }
 
   /* =========================================================================

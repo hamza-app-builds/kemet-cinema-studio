@@ -24,8 +24,12 @@
   let SELECTED_LOC_CAT = 0;
   let POSTER_RATIO = "16:9";
   let SHOW_SUBTITLES = true;
+  let SUBTITLE_STYLE = "cinema_bar"; // cinema_bar | tiktok_karaoke | netflix_clean
+  let EXPORT_QUALITY = "720p"; // 720p | 1080p
+  let SHOW_CREDITS = true;
   let TRANSITION_MODE = "fade_black";
   let RENDERED_VIDEO_URL = "";
+  let RENDERED_VIDEO_EXT = "webm";
   let LAST_PROMPT_PACK = null;
   let PIPELINE_STATUS = { active: false, pct: 0, elapsedSec: 0, text: "" };
   let ACTIVE_PREVIEW_TAG = "";
@@ -236,6 +240,16 @@
     if (!Array.isArray(out.scenes) || !out.scenes.length) out.scenes = def.scenes;
     if (!Array.isArray(out.locations) || !out.locations.length) out.locations = def.locations;
     if (!Array.isArray(out.episodesArchive)) out.episodesArchive = [];
+    if (!Array.isArray(out.seasonBible30)) out.seasonBible30 = [];
+    if (!out.themeCredits) {
+      out.themeCredits = {
+        channel: "كميت دراما HD",
+        producer: "استوديو كميت للإنتاج",
+        director: "المخرج الآلي كميت AI",
+        writer: "ورشة كميت الدرامية",
+        songLyrics: "",
+      };
+    }
     if (!out.seasonNumber) out.seasonNumber = 1;
     out.scenes.forEach((sc) => {
       if (!sc.vfxMode) sc.vfxMode = "manual";
@@ -246,6 +260,7 @@
       if (!sc.accessoryOverrides) sc.accessoryOverrides = {};
       if (!sc.accessoryOverridesEn) sc.accessoryOverridesEn = {};
       if (!sc.wardrobeImages) sc.wardrobeImages = {};
+      if (!sc.stagePos) sc.stagePos = {};
       if (!Array.isArray(sc.dialogue)) sc.dialogue = [];
     });
     return out;
@@ -256,7 +271,7 @@
       const raw = JSON.parse(localStorage.getItem(PROJ_KEY) || localStorage.getItem("kemet_cinema_project_v1") || "null");
       if (raw && Array.isArray(raw.characters) && Array.isArray(raw.scenes)) return ensureProjectDefaults(raw);
     } catch (_) {}
-    return defaultProject();
+    return ensureProjectDefaults(defaultProject());
   }
 
   function saveProject() {
@@ -743,6 +758,7 @@ ${scTxt}`;
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="btn btn-gold" id="runZeroTouchBtn">🚀 ابدأ الإنتاج الآن بضغطة زر (صور + لوكيشنات + فتح المشغّل!)</button>
           <button type="button" class="btn btn-teal" id="runAutoSeriesBtn">⚡ إنتاج سريع بدون توليد صور وفتح المشغّل (أوفلاين)</button>
+          <button type="button" class="btn btn-outline" id="fillStarterArtBtn">🎁 حزمة صور وديكورات فورية أوفلاين (Starter Pack)</button>
           <button type="button" class="btn btn-outline" id="openDirectorNowBtn">🎬 افتح مشغّل الحلقة والمونتاج الآن</button>
           <label class="btn btn-outline" style="cursor:pointer">
             📥 استيراد برومبت (.json) وإنتاج فوري
@@ -775,14 +791,30 @@ ${scTxt}`;
       <section class="card card-teal">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <div>
-            <h3 style="margin:0">🏆 مدير الأجزاء (المواسم) والحلقات — بنفس الأبطال واللوكيشنات!</h3>
-            <p class="muted" style="margin:3px 0 0">ولّد الحلقة التالية أو الجزء الثاني والثالث بدون تغيير الأبطال أو أصواتهم أو ديكوراتهم!</p>
+            <span class="badge badge-gold">📅 RAMADAN 30-EPISODE SHOWRUNNER BIBLE</span>
+            <h3 style="margin:4px 0 0">🏆 خريطة مسلسل ٣٠ حلقة رمضان + مدير الأجزاء (المواسم)</h3>
+            <p class="muted" style="margin:3px 0 0">ابنِ خريطة ٣٠ حلقة متصلة دراميًا (٤ فصول) وافتح وأنتج أي حلقة بضغطة زر بنفس الأبطال واللوكيشنات!</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-gold btn-sm" id="build30EpBtn">📅 ابنِ خريطة الـ ٣٠ حلقة الآن!</button>
             <button type="button" class="btn btn-teal btn-sm" id="genNextEpAutoBtn">➕ ولّد الحلقة ${(PROJECT.episodeNumber || 1) + 1}</button>
-            <button type="button" class="btn btn-gold btn-sm" id="genNextSeasonBtn">🏆 أنشئ الجزء ${(PROJECT.seasonNumber || 1) + 1} (الموسم ${(PROJECT.seasonNumber || 1) + 1})</button>
+            <button type="button" class="btn btn-outline btn-sm" id="genNextSeasonBtn">🏆 أنشئ الجزء ${(PROJECT.seasonNumber || 1) + 1}</button>
           </div>
         </div>
+        ${(PROJECT.seasonBible30 || []).length ? `
+          <div class="ep30-grid" style="margin-top:10px">
+            ${PROJECT.seasonBible30.map((ep, idx) => `
+              <div class="ep30-card">
+                <div>
+                  <span class="badge badge-teal" style="font-size:0.68rem">${esc(ep.act)}</span>
+                  <div style="font-weight:900;font-size:0.84rem;margin-top:4px">${esc(ep.title)}</div>
+                  <div class="muted" style="font-size:0.74rem;margin-top:3px">${esc(ep.summaryAr)}</div>
+                </div>
+                <button type="button" class="btn btn-gold btn-sm load-ep30-btn" data-idx="${idx}">🎬 افتح وأنتج ح${ep.episodeNumber}</button>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
         ${archived.length ? `
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
             ${archived.map((ep, idx) => `
@@ -835,16 +867,20 @@ ${scTxt}`;
     if (SELECTED_SCENE_IDX >= PROJECT.scenes.length) SELECTED_SCENE_IDX = 0;
     const sc = PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0];
     const cats = window.KEMET_CATALOG;
-    const mix = window.KEMET_AUDIO?.getMix() || { dialogueVol: 1, musicVol: 0.45, sfxVol: 0.9, bassDb: 2, midDb: 0, trebleDb: 1, compressorOn: true, speed: 1 };
+    const mix = window.KEMET_AUDIO?.getMix() || { dialogueVol: 1, musicVol: 0.45, sfxVol: 0.9, bassDb: 2, midDb: 0, trebleDb: 1, compressorOn: true, autoDucking: true, speed: 1 };
+    const leadCharId = sc?.dialogue?.[0]?.charId || PROJECT.characters[0]?.id || "c1";
+    const stg = sc?.stagePos?.[leadCharId] || { x: 0, y: 0, scale: 1, flipX: false, brightness: 1 };
+    const cr = PROJECT.themeCredits || { channel: "كميت دراما HD", producer: "استوديو كميت", director: "كميت AI", writer: "ورشة كميت", songLyrics: "" };
+    const songPl = ACTIVE_PREVIEW_TAG === "theme_song_play";
 
     return `
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
           <div>
-            <span class="badge badge-gold">🎬 مشغّل الحلقة الداخلي + استوديو المونتاج والمكساج تحت الشاشة</span>
+            <span class="badge badge-gold">🎬 v3.0 ULTRA · 4-TRACK NLE · 1080p MP4 · KARAOKE · STAGE COMPOSER</span>
             <h2 style="margin:4px 0 0">${esc(PROJECT.seriesTitle)} — ${esc(PROJECT.episodeTitle)}</h2>
           </div>
-          <div id="directorStatus" class="pill">جاهز للعرض والتعديل المباشر</div>
+          <div id="directorStatus" class="pill">🖐️ اسحب الممثل بإيدك على الشاشة لضبط الكادر!</div>
         </div>
 
         <div class="cinema-monitor-wrap">
@@ -858,21 +894,44 @@ ${scTxt}`;
           </div>
         </div>
 
-        <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-bottom:10px">
+        <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-bottom:8px">
           <button type="button" class="btn btn-gold" id="playFullEpBtn">▶️ تشغيل الحلقة كاملة</button>
           <button type="button" class="btn btn-teal" id="playCurScBtn">🎬 تشغيل المشهد الحالي</button>
           <button type="button" class="btn btn-danger" id="stopPlayBtn">⏹️ إيقاف</button>
-          <button type="button" class="btn btn-teal" id="renderToVideoElBtn">🎞️ رندر داخل مشغّل فيديو (MP4/WebM)</button>
-          <button type="button" class="btn btn-gold" id="exportVidBtn">🎥 حفظ فيديو الحلقة على الجهاز</button>
-          <button type="button" class="btn btn-outline btn-sm" id="playTrailerBtn">🔥 تشغيل برومو ٣٠ ثانية (M16)</button>
-          <button type="button" class="btn btn-outline btn-sm" id="exportTrailerBtn">📹 حفظ البرومو فيديو</button>
+          <button type="button" class="btn btn-teal" id="renderToVideoElBtn">🎞️ رندر داخل مشغّل فيديو</button>
+          <button type="button" class="btn btn-gold" id="exportVidBtn">🎥 تصدير فيديو (${EXPORT_QUALITY === "1080p" ? "1080p HD" : "720p"} MP4/WebM)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="gpuAnimateSceneBtn">🎭 تحريك شفاه GPU (MP4 حقيقي!)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="playTrailerBtn">🔥 برومو ٣٠ث (M16)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="exportTrailerBtn">📹 حفظ البرومو</button>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:10px">
+          <div>
+            <label class="field-label" style="margin-top:0">📺 دقة التصدير (Export Quality)</label>
+            <select class="sel" id="expQualitySel">
+              <option value="720p" ${EXPORT_QUALITY === "720p" ? "selected" : ""}>⚡ 720p HD (سريع وخفيف على التابلت)</option>
+              <option value="1080p" ${EXPORT_QUALITY === "1080p" ? "selected" : ""}>🎬 1080p Full HD (جودة يوتيوب وتيك توك!)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" style="margin-top:0">💬 نمط الترجمة (TikTok Karaoke / Cinema)</label>
+            <select class="sel" id="subStyleSel">
+              <option value="cinema_bar" ${SUBTITLE_STYLE === "cinema_bar" ? "selected" : ""}>🎬 شريط دراما رمضان الذهبي</option>
+              <option value="tiktok_karaoke" ${SUBTITLE_STYLE === "tiktok_karaoke" ? "selected" : ""}>🔥 كاريوكي TikTok & Reels (كلمة بكلمة!)</option>
+              <option value="netflix_clean" ${SUBTITLE_STYLE === "netflix_clean" ? "selected" : ""}>✨ ترجمة Netflix سينمائية نظيفة</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:end;gap:6px">
+            <button type="button" class="btn ${SHOW_CREDITS ? "btn-gold" : "btn-outline"} btn-sm" id="toggleCreditsBtn" style="flex:1">${SHOW_CREDITS ? "📺 تتر البداية والنهاية: شغال ✓" : "📺 التتر مغلق"}</button>
+            <button type="button" class="btn ${SHOW_SUBTITLES ? "btn-teal" : "btn-outline"} btn-sm" id="toggleSubBtn">${SHOW_SUBTITLES ? "💬 الترجمة ✓" : "💬 مخفية"}</button>
+          </div>
         </div>
 
         ${RENDERED_VIDEO_URL ? `
           <div class="sub-box" style="margin-bottom:12px;border-color:#14B8A6">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
-              <strong>✅ تم رندر الحلقة بنجاح — مشغّل الفيديو المدمج جاهز للمعاينة والتحميل:</strong>
-              <a class="btn btn-gold btn-sm" href="${RENDERED_VIDEO_URL}" download="kemet-s${PROJECT.seasonNumber || 1}-ep${PROJECT.episodeNumber || 1}.webm">⬇️ تحميل الفيديو الآن</a>
+              <strong>✅ تم رندر الفيديو بنجاح (${RENDERED_VIDEO_EXT.toUpperCase()}) — مشغّل الفيديو المدمج جاهز:</strong>
+              <a class="btn btn-gold btn-sm" href="${RENDERED_VIDEO_URL}" download="kemet-s${PROJECT.seasonNumber || 1}-ep${PROJECT.episodeNumber || 1}.${RENDERED_VIDEO_EXT}">⬇️ تحميل الفيديو (${RENDERED_VIDEO_EXT.toUpperCase()})</a>
             </div>
             <video id="renderedEpisodeVideo" controls style="width:100%;max-height:360px;border-radius:10px;background:#000" src="${RENDERED_VIDEO_URL}"></video>
           </div>
@@ -881,30 +940,45 @@ ${scTxt}`;
         <!-- PRO POST-PRODUCTION CONSOLE DIRECTLY UNDER THE SCREEN -->
         <div class="sub-box" style="border:1px solid var(--gold)">
           <div class="console-tabs">
-            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "montage" ? "active" : ""} dir-sub-btn" data-sub="montage">🎞️ المونتاج والقص وتعديل المشهد</button>
-            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "mixer" ? "active" : ""} dir-sub-btn" data-sub="mixer">🎛️ المكساج والهندسة الصوتية</button>
-            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "vfx" ? "active" : ""} dir-sub-btn" data-sub="vfx">✨ المؤثرات البصرية والصوتية والسمعية</button>
-            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "poster" ? "active" : ""} dir-sub-btn" data-sub="poster">🖼️ البوستر HD والقوالب والسيناريو PDF</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "montage" ? "active" : ""} dir-sub-btn" data-sub="montage">🎞️ ٤ تراكات مونتاج + سحب الكادر</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "mixer" ? "active" : ""} dir-sub-btn" data-sub="mixer">🎛️ المكساج والهندسة + Auto-Ducking</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "vfx" ? "active" : ""} dir-sub-btn" data-sub="vfx">✨ المؤثرات البصرية والصوتية</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "poster" ? "active" : ""} dir-sub-btn" data-sub="poster">📺 التتر وأغنية المسلسل + البوستر HD</button>
           </div>
 
           ${DIRECTOR_SUBTAB === "montage" && sc ? `
             <div>
-              <div class="field-label" style="margin-top:0">🎞️ خط الزمن (Timeline) — اضغط أي مشهد للمعاينة والتعديل الفوري فوق على الشاشة:</div>
-              <div class="timeline-strip">
-                ${PROJECT.scenes.map((s, i) => `
-                  <button type="button" class="tl-clip ${i === SELECTED_SCENE_IDX ? "active" : ""} dir-sel-sc" data-idx="${i}">
-                    🎬 ${i + 1}. ${esc(s.title.slice(0, 22))} (${(s.dialogue || []).length} جمل)
-                  </button>
-                `).join("")}
+              ${window.KEMET_TIMELINE ? window.KEMET_TIMELINE.render4TrackTimelineHtml(PROJECT, SELECTED_SCENE_IDX, mix.autoDucking !== false) : ""}
+
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px">
+                <button type="button" class="btn btn-outline btn-sm" id="tlMoveUpBtn">⬆️ تقديم</button>
+                <button type="button" class="btn btn-outline btn-sm" id="tlMoveDnBtn">⬇️ تأخير</button>
+                <button type="button" class="btn btn-gold btn-sm" id="tlSplitBtn">✂️ تقسيم المشهد نصين (Split)</button>
+                <button type="button" class="btn btn-teal btn-sm" id="tlDupBtn">📋 نسخ</button>
+                <button type="button" class="btn btn-outline btn-sm" id="tlAddBtn">➕ مشهد جديد</button>
+                ${PROJECT.scenes.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="tlDelBtn">🗑️ حذف</button>` : ""}
               </div>
 
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px">
-                <button type="button" class="btn btn-outline btn-sm" id="tlMoveUpBtn">⬆️ تقديم المشهد</button>
-                <button type="button" class="btn btn-outline btn-sm" id="tlMoveDnBtn">⬇️ تأخير المشهد</button>
-                <button type="button" class="btn btn-teal btn-sm" id="tlDupBtn">✂️ نسخ المشهد</button>
-                <button type="button" class="btn btn-outline btn-sm" id="tlAddBtn">➕ إضافة مشهد جديد</button>
-                ${PROJECT.scenes.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="tlDelBtn">🗑️ قص وحذف المشهد</button>` : ""}
-                <button type="button" class="btn btn-outline btn-sm" id="toggleSubBtn">${SHOW_SUBTITLES ? "💬 الترجمة ظاهرة ✓" : "💬 الترجمة مخفية"}</button>
+              <!-- Interactive Drag & Drop Stage Composer Controls -->
+              <div class="sub-box" style="margin-bottom:10px;background:#0B1120">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+                  <strong style="font-size:0.84rem">🖐️ محرر الكادر بالسحب المباشر (اسحب الصورة فوق بإيدك أو اضبط من هنا):</strong>
+                  <div style="display:flex;gap:6px">
+                    <button type="button" class="btn btn-outline btn-sm" id="stgFlipBtn">🔄 عكس الاتجاه</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="stgResetBtn">↩️ توسيط</button>
+                  </div>
+                </div>
+                <div class="grid-3">
+                  <div>
+                    <div class="counter-row" style="font-size:0.78rem"><span>🔍 حجم وتكبير الممثل</span><span id="stgScaleLbl">${Math.round((stg.scale || 1) * 100)}%</span></div>
+                    <input type="range" id="stgScaleSl" min="60" max="160" value="${Math.round((stg.scale || 1) * 100)}" style="width:100%;accent-color:#F59E0B" />
+                  </div>
+                  <div>
+                    <div class="counter-row" style="font-size:0.78rem"><span>☀️ إضاءة الممثل</span><span id="stgBrLbl">${Math.round((stg.brightness || 1) * 100)}%</span></div>
+                    <input type="range" id="stgBrSl" min="60" max="150" value="${Math.round((stg.brightness || 1) * 100)}" style="width:100%;accent-color:#F59E0B" />
+                  </div>
+                  <div class="muted" style="font-size:0.76rem;display:flex;align-items:center">📍 الموضع الحالي: X=${stg.x || 0} · Y=${stg.y || 0}</div>
+                </div>
               </div>
 
               <div class="grid-4">
@@ -928,16 +1002,16 @@ ${scTxt}`;
                   </select>
                 </div>
                 <div>
-                  <label class="field-label">⚡ الانتقال بين اللقطات (Transition)</label>
+                  <label class="field-label">⚡ الانتقال بين اللقطات</label>
                   <select class="sel" id="transSel">
-                    <option value="fade_black" ${TRANSITION_MODE === "fade_black" ? "selected" : ""}>🌑 تلاشي سينمائي ناعم (Fade)</option>
-                    <option value="cut" ${TRANSITION_MODE === "cut" ? "selected" : ""}>✂️ قطع حاد سريع (Hard Cut)</option>
-                    <option value="flash_white" ${TRANSITION_MODE === "flash_white" ? "selected" : ""}>⚡ فلاش أكشن (Flash Cut)</option>
+                    <option value="fade_black" ${TRANSITION_MODE === "fade_black" ? "selected" : ""}>🌑 تلاشي ناعم (Fade)</option>
+                    <option value="cut" ${TRANSITION_MODE === "cut" ? "selected" : ""}>✂️ قطع حاد (Cut)</option>
+                    <option value="flash_white" ${TRANSITION_MODE === "flash_white" ? "selected" : ""}>⚡ فلاش أكشن (Flash)</option>
                   </select>
                 </div>
               </div>
 
-              <div class="field-label" style="margin-top:12px">🗣️ تعديل حوار وأصوات المشهد الحالي مباشرة تحت الشاشة (مع تشغيل/إيقاف فوري):</div>
+              <div class="field-label" style="margin-top:12px">🗣️ تعديل حوار وأصوات المشهد الحالي مباشرة تحت الشاشة:</div>
               ${(sc.dialogue || []).map((ln, di) => {
                 const tag = `dir_line_${SELECTED_SCENE_IDX}_${di}`;
                 const isPl = ACTIVE_PREVIEW_TAG === tag;
@@ -962,7 +1036,7 @@ ${scTxt}`;
           ${DIRECTOR_SUBTAB === "mixer" ? `
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-                <strong>🎛️ لوحة المكساج والهندسة الصوتية الاحترافية (Audio Mastering Console — حي فوري!)</strong>
+                <strong>🎛️ لوحة المكساج والهندسة الصوتية + الخفض التلقائي للموسيقى (Auto-Ducking)</strong>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn btn-teal btn-sm" id="testMixBtn">▶️ تجربة الميكس الآن</button>
                   <button type="button" class="btn btn-danger btn-sm" id="stopMixBtn">⏹️ إيقاف كل الأصوات</button>
@@ -1005,10 +1079,12 @@ ${scTxt}`;
               </div>
 
               <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="btn ${mix.autoDucking !== false ? "btn-teal" : "btn-outline"} btn-sm" id="toggleDuckBtn">
+                  ${mix.autoDucking !== false ? "📉 خفض الموسيقى تلقائيًا وقت الكلام (Auto-Ducking: شغال ✓)" : "📉 Auto-Ducking (مغلق)"}
+                </button>
                 <button type="button" class="btn ${mix.compressorOn ? "btn-gold" : "btn-outline"} btn-sm" id="toggleCompBtn">
                   ${mix.compressorOn ? "⚡ ضاغط السينما والماسترنج (Compressor: شغال ✓)" : "⚡ ضاغط السينما (مغلق)"}
                 </button>
-                <span class="muted" style="font-size:0.8rem">💡 كل تعديل هنا بيتطبق حي ومباشر أثناء التشغيل وأثناء تسجيل وتصدير الفيديو!</span>
               </div>
             </div>
           ` : ""}
@@ -1041,7 +1117,7 @@ ${scTxt}`;
                 </div>
               </div>
 
-              <div class="field-label" style="margin-top:12px">🔊 لوحة المؤثرات الصوتية الفورية (اضغط تشغيل — واضغط تاني أو ⏹️ للإيقاف):</div>
+              <div class="field-label" style="margin-top:12px">🔊 لوحة المؤثرات الصوتية الفورية (تشغيل / إيقاف):</div>
               <div class="grid-4">
                 ${cats.SFX_LIST.filter((x) => x.id !== "none").map((s) => {
                   const tag = `sfx_${s.id}`;
@@ -1063,6 +1139,24 @@ ${scTxt}`;
 
           ${DIRECTOR_SUBTAB === "poster" ? `
             <div>
+              <div class="sub-box" style="margin-bottom:12px;background:#0B1120;border-color:#0D9488">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+                  <strong>📺 صانع تتر البداية والنهاية + أغنية التتر بالمصري!</strong>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-gold btn-sm" id="genThemeSongBtn">🎵 ألّف كلمات تتر المسلسل بالمصري</button>
+                    <button type="button" class="btn ${songPl ? "btn-danger" : "btn-teal"} btn-sm" id="playThemeSongBtn">${songPl ? "⏹️ إيقاف التتر" : "▶️ اسمع التتر بالموسيقى"}</button>
+                  </div>
+                </div>
+                <div class="grid-4">
+                  <div><label class="field-label" style="margin-top:0">شعار القناة (Watermark)</label><input class="inp cr-field" data-k="channel" value="${esc(cr.channel)}" /></div>
+                  <div><label class="field-label" style="margin-top:0">إنتاج</label><input class="inp cr-field" data-k="producer" value="${esc(cr.producer)}" /></div>
+                  <div><label class="field-label" style="margin-top:0">إخراج</label><input class="inp cr-field" data-k="director" value="${esc(cr.director)}" /></div>
+                  <div><label class="field-label" style="margin-top:0">تأليف</label><input class="inp cr-field" data-k="writer" value="${esc(cr.writer)}" /></div>
+                </div>
+                <label class="field-label">🎤 كلمات أغنية تتر المسلسل</label>
+                <textarea class="txt cr-field" data-k="songLyrics" rows="3" placeholder="اضغط «🎵 ألّف كلمات تتر المسلسل بالمصري»...">${esc(cr.songLyrics || "")}</textarea>
+              </div>
+
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <strong>🖼️ مصمّم بوستر المسلسل الرسمي HD + طباعة سيناريو الإخراج A4 PDF</strong>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1192,6 +1286,10 @@ ${scTxt}`;
                 </optgroup>
               </select>
               <button type="button" class="btn ${isPl ? "btn-danger" : "btn-teal"} btn-sm test-voice-btn" data-idx="${idx}">${isPl ? "⏹️ إيقاف" : "▶️ اسمع"}</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-outline btn-sm rec-clone-btn" data-idx="${idx}" style="flex:1">${ch.voiceCloneSample ? "🎙️ عينة استنساخ الصوت مسجّلة (٦ث) ✓" : "🎙️ سجّل عينة ٦ ثواني لاستنساخ صوتك (Voice Clone)"}</button>
+              ${ch.voiceCloneSample ? `<button type="button" class="btn btn-teal btn-sm play-clone-btn" data-idx="${idx}">▶️ اسمع العينة</button>` : ""}
             </div>
 
             <label class="field-label">👗 اللبس الأساسي</label>
@@ -1648,12 +1746,12 @@ ${scTxt}`;
     const hubs = window.KEMET_CATALOG?.FREE_VIDEO_HUB || [];
     return `
       <section class="card card-gold">
-        <span class="badge badge-gold">☁️ FREE CLOUD GPU v2.0 PRO · 32GB VRAM</span>
-        <h2 style="margin:5px 0 3px">ربط سيرفر الـ GPU السحابي المجاني (Kaggle 32GB / Google Colab T4)</h2>
-        <p class="muted" style="margin:0">شغّل ملف <strong>kemet_free_gpu.ipynb v2.0</strong> المجاني على Kaggle (٣٠ ساعة/أسبوع مجانًا) لتوليد الأبطال والملابس واللوكيشنات 16:9 ومقاطع LTX-Video بدون أي ضغط على رامات التابلت!</p>
+        <span class="badge badge-gold">☁️ FREE CLOUD GPU v3.0 ULTRA · 32GB VRAM · LIP-SYNC + MP4 + NEURAL TTS</span>
+        <h2 style="margin:5px 0 3px">ربط سيرفر الـ GPU السحابي المجاني v3.0 (Kaggle 32GB / Google Colab T4)</h2>
+        <p class="muted" style="margin:0">شغّل ملف <strong>kemet_free_gpu.ipynb v3.0 ULTRA</strong> المجاني على Kaggle (٣٠ ساعة/أسبوع مجانًا) لتفعيل: <strong>صوت مصري عصبي بشري واقعي</strong> + <strong>تحريك شفاه ووجوه MP4</strong> + <strong>تحويل 1080p MP4 حقيقي</strong> + صور أبطال وملابس ولوكيشنات بدون أي ضغط على التابلت!</p>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
-          <a class="btn btn-gold" href="tools/kemet_free_gpu.ipynb" download="kemet_free_gpu_v2.ipynb">⬇️ تحميل ملف السيرفر v2.0 (kemet_free_gpu.ipynb)</a>
+          <a class="btn btn-gold" href="tools/kemet_free_gpu.ipynb" download="kemet_free_gpu_v3_ULTRA.ipynb">⬇️ تحميل ملف السيرفر v3.0 ULTRA (kemet_free_gpu.ipynb)</a>
           <a class="btn btn-outline" href="https://www.kaggle.com/code" target="_blank" rel="noopener">🚀 فتح Kaggle GPU (32GB)</a>
           <a class="btn btn-outline" href="https://colab.research.google.com/" target="_blank" rel="noopener">🚀 فتح Google Colab T4</a>
         </div>
@@ -1810,6 +1908,43 @@ ${scTxt}`;
     const openDirNow = document.getElementById("openDirectorNowBtn");
     if (openDirNow) openDirNow.onclick = () => switchTab("director");
 
+    const fillStarterArt = document.getElementById("fillStarterArtBtn");
+    if (fillStarterArt) {
+      fillStarterArt.onclick = () => {
+        if (!window.KEMET_SEASON) return;
+        PROJECT.characters.forEach((c, i) => { if (!c.photo) c.photo = window.KEMET_SEASON.makeOfflinePortrait(c, i); });
+        PROJECT.locations.forEach((l, i) => { if (!l.photo) l.photo = window.KEMET_SEASON.makeOfflineLocation(l, i); });
+        saveProject();
+        showToast("🎁 تم توليد صور الأبطال وديكورات اللوكيشنات الفورية أوفلاين بنجاح!");
+        switchTab("director");
+      };
+    }
+
+    const build30Btn = document.getElementById("build30EpBtn");
+    if (build30Btn) {
+      build30Btn.onclick = () => {
+        if (!window.KEMET_SEASON) return;
+        PROJECT.seasonBible30 = window.KEMET_SEASON.build30EpisodeBible(PROJECT);
+        saveProject();
+        showToast("📅 تم بناء خريطة ٣٠ حلقة رمضان كاملة متصلة دراميًا! اختار أي حلقة واضغط افتح وأنتج!");
+        render();
+      };
+    }
+
+    document.querySelectorAll(".load-ep30-btn").forEach((b) => {
+      b.onclick = () => {
+        const plan = PROJECT.seasonBible30[Number(b.dataset.idx)];
+        if (!plan || !window.KEMET_SEASON) return;
+        PROJECT.episodeNumber = plan.episodeNumber;
+        PROJECT.episodeTitle = plan.title;
+        PROJECT.scenes = window.KEMET_SEASON.buildEpisodeScenesFromPlan(PROJECT, plan);
+        SELECTED_SCENE_IDX = 0;
+        saveProject();
+        showToast(`🎬 تم فتح ${plan.title} بنفس الأبطال واللوكيشنات!`);
+        switchTab("director");
+      };
+    });
+
     const impMaster = document.getElementById("importMasterPromptInp");
     if (impMaster) {
       impMaster.onchange = async (ev) => {
@@ -1858,7 +1993,7 @@ ${scTxt}`;
       };
     });
 
-    // --- TAB 2: DIRECTOR / VIDEO PLAYER / MONTAGE / MIXER ---
+    // --- TAB 2: DIRECTOR / VIDEO PLAYER / 4-TRACK NLE / STAGE COMPOSER / MIXER ---
     const canvas = document.getElementById("cinemaCanvas");
     const stEl = document.getElementById("directorStatus");
     const setSt = (m) => { if (stEl) stEl.textContent = m; };
@@ -1870,30 +2005,92 @@ ${scTxt}`;
     };
     const refreshLiveMonitor = () => {
       if (canvas && !window.KEMET_ENGINE?.isPlaying()) {
-        window.KEMET_ENGINE?.drawStaticPreviewFrame(canvas, PROJECT, SELECTED_SCENE_IDX, SHOW_SUBTITLES);
+        window.KEMET_ENGINE?.drawStaticPreviewFrame(canvas, PROJECT, SELECTED_SCENE_IDX, SHOW_SUBTITLES, SUBTITLE_STYLE);
       }
     };
-    if (canvas) refreshLiveMonitor();
+    if (canvas) {
+      refreshLiveMonitor();
+      // Attach Interactive Drag-and-Drop Stage Composer right onto the live canvas!
+      window.KEMET_TIMELINE?.attachStageDrag(
+        canvas,
+        () => PROJECT.scenes[SELECTED_SCENE_IDX],
+        () => PROJECT.scenes[SELECTED_SCENE_IDX]?.dialogue?.[0]?.charId || PROJECT.characters[0]?.id,
+        () => { saveProject(); refreshLiveMonitor(); }
+      );
+    }
+
+    const playOpts = (rec, autoDl) => ({
+      canvas, project: PROJECT, scenesToPlay: PROJECT.scenes,
+      onStatus: setSt, onProgress: setPlayProg,
+      recordVideo: rec, autoDownload: autoDl,
+      showSubtitles: SHOW_SUBTITLES, subtitleStyle: SUBTITLE_STYLE,
+      transition: TRANSITION_MODE, exportQuality: EXPORT_QUALITY, showCredits: SHOW_CREDITS,
+    });
 
     const playFull = document.getElementById("playFullEpBtn");
-    if (playFull && canvas) playFull.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, onProgress: setPlayProg, recordVideo: false, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+    if (playFull && canvas) playFull.onclick = () => window.KEMET_ENGINE.playEpisode(playOpts(false, false));
     const playCur = document.getElementById("playCurScBtn");
-    if (playCur && canvas) playCur.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: [PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0]], onStatus: setSt, onProgress: setPlayProg, recordVideo: false, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+    if (playCur && canvas) playCur.onclick = () => window.KEMET_ENGINE.playEpisode({ ...playOpts(false, false), scenesToPlay: [PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0]] });
     const expVid = document.getElementById("exportVidBtn");
-    if (expVid && canvas) expVid.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, onProgress: setPlayProg, recordVideo: true, autoDownload: true, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+    if (expVid && canvas) expVid.onclick = () => window.KEMET_ENGINE.playEpisode(playOpts(true, true));
 
     const renToVid = document.getElementById("renderToVideoElBtn");
     if (renToVid && canvas) {
       renToVid.onclick = async () => {
-        showToast("🎞️ جاري رندر الحلقة داخل مشغّل الفيديو المدمج...");
-        const res = await window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, onProgress: setPlayProg, recordVideo: true, autoDownload: false, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+        showToast(`🎞️ جاري رندر الحلقة (${EXPORT_QUALITY}) داخل مشغّل الفيديو المدمج...`);
+        const res = await window.KEMET_ENGINE.playEpisode(playOpts(true, false));
         if (res && res.blobUrl) {
           RENDERED_VIDEO_URL = res.blobUrl;
-          showToast("✅ جاهز! الحلقة اتفتحت في مشغّل الفيديو المدمج تحت الشاشة!");
+          RENDERED_VIDEO_EXT = res.ext || "webm";
+          showToast(`✅ جاهز! الحلقة اتفتحت في مشغّل الفيديو المدمج (${RENDERED_VIDEO_EXT.toUpperCase()})!`);
           render();
         }
       };
     }
+
+    const gpuAnimBtn = document.getElementById("gpuAnimateSceneBtn");
+    if (gpuAnimBtn) {
+      gpuAnimBtn.onclick = async () => {
+        const gpuUrl = getGpuUrl();
+        if (!gpuUrl) {
+          showToast("☁️ اربط سيرفر الـ GPU المجاني (Kaggle 32GB / Colab) أولًا من تبويب «☁️ GPU v3.0» لتفعيل تحريك الشفاه MP4!");
+          switchTab("cloudgpu");
+          return;
+        }
+        const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
+        const spId = sc?.dialogue?.[0]?.charId || PROJECT.characters[0]?.id;
+        const ch = PROJECT.characters.find((c) => c.id === spId) || PROJECT.characters[0];
+        const img = sc?.wardrobeImages?.[ch.id] || ch.photo || window.KEMET_SEASON?.makeOfflinePortrait(ch, 0);
+        gpuAnimBtn.disabled = true;
+        setSt("🎭 جاري تحريك المشهد إلى MP4 حقيقي على كرت GPU السحابي...");
+        try {
+          const r = await fetch(`${gpuUrl.replace(/\/$/, "")}/animate-lipsync`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image: img, prompt: sc?.videoPromptEn || "Egyptian actor speaking passionately, 35mm film", duration: 4.5 }),
+          });
+          const j = await r.json();
+          if (j && j.ok && j.video) {
+            sc.aiVideoUrl = j.video;
+            RENDERED_VIDEO_URL = j.video;
+            RENDERED_VIDEO_EXT = "mp4";
+            saveProject();
+            showToast("🎬 تم تحريك المشهد إلى فيديو MP4 حقيقي عبر الـ GPU وعرضه في المشغّل!");
+            render();
+          } else throw new Error("GPU animate failed");
+        } catch (_) {
+          showToast("⚠️ تأكد من تشغيل سيرفر كميت v3.0 على Kaggle/Colab.");
+          gpuAnimBtn.disabled = false;
+        }
+      };
+    }
+
+    const expQSel = document.getElementById("expQualitySel");
+    if (expQSel) expQSel.onchange = () => { EXPORT_QUALITY = expQSel.value; showToast(`📺 دقة التصدير: ${EXPORT_QUALITY}`); render(); };
+    const subStyleSel = document.getElementById("subStyleSel");
+    if (subStyleSel) subStyleSel.onchange = () => { SUBTITLE_STYLE = subStyleSel.value; refreshLiveMonitor(); showToast("💬 تم تحديث نمط الترجمة على الشاشة!"); };
+    const togCred = document.getElementById("toggleCreditsBtn");
+    if (togCred) togCred.onclick = () => { SHOW_CREDITS = !SHOW_CREDITS; render(); };
 
     const stopBtn = document.getElementById("stopPlayBtn");
     if (stopBtn) stopBtn.onclick = () => { window.KEMET_ENGINE.stopPlayback(); ACTIVE_PREVIEW_TAG = ""; setSt("⏹️ تم الإيقاف"); refreshLiveMonitor(); };
@@ -1907,10 +2104,23 @@ ${scTxt}`;
       b.onclick = () => { DIRECTOR_SUBTAB = b.dataset.sub; render(); };
     });
 
-    // Under-Screen Montage Controls
-    document.querySelectorAll(".dir-sel-sc").forEach((b) => {
+    // Under-Screen 4-Track NLE & Stage Composer Controls
+    document.querySelectorAll(".dir-sel-sc, .nle-vid, .nle-dial").forEach((b) => {
       b.onclick = () => { SELECTED_SCENE_IDX = Number(b.dataset.idx); render(); };
     });
+    const tlSplit = document.getElementById("tlSplitBtn");
+    if (tlSplit) tlSplit.onclick = () => {
+      const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
+      if (!sc || (sc.dialogue || []).length < 2) { showToast("✂️ المشهد يحتاج جملتين حوار على الأقل لتقسيمه نصين."); return; }
+      const mid = Math.ceil(sc.dialogue.length / 2);
+      const part2 = JSON.parse(JSON.stringify(sc));
+      part2.id = `s${Date.now()}`;
+      part2.title = `${sc.title} (الجزء ٢)`;
+      part2.dialogue = sc.dialogue.slice(mid);
+      sc.dialogue = sc.dialogue.slice(0, mid);
+      PROJECT.scenes.splice(SELECTED_SCENE_IDX + 1, 0, part2);
+      saveProject(); showToast("✂️ تم تقسيم المشهد نصين في خط الزمن!"); render();
+    };
     const tlUp = document.getElementById("tlMoveUpBtn");
     if (tlUp) tlUp.onclick = () => {
       if (SELECTED_SCENE_IDX > 0) {
@@ -1938,7 +2148,7 @@ ${scTxt}`;
       copy.title = `${copy.title} (نسخة)`;
       PROJECT.scenes.splice(SELECTED_SCENE_IDX + 1, 0, copy);
       SELECTED_SCENE_IDX++;
-      saveProject(); showToast("✂️ تم نسخ المشهد في خط الزمن!"); render();
+      saveProject(); showToast("📋 تم نسخ المشهد في خط الزمن!"); render();
     };
     const tlAdd = document.getElementById("tlAddBtn");
     if (tlAdd) tlAdd.onclick = () => {
@@ -1948,7 +2158,7 @@ ${scTxt}`;
         locationId: defLoc?.id || "", location: defLoc?.nameAr || "القاهرة", timeOfDay: "ليلاً",
         cameraMove: "slow_zoom_in", shotType: "close_up", vfxMode: "auto_ai", weatherVfx: "none",
         dynamicLight: "none", colorLut: PROJECT.colorLut, musicMood: PROJECT.musicMood, sfxCue: "dramatic_boom",
-        outfitOverrides: {}, outfitOverridesEn: {}, accessoryOverrides: {}, accessoryOverridesEn: {}, wardrobeImages: {}, sceneImage: "",
+        outfitOverrides: {}, outfitOverridesEn: {}, accessoryOverrides: {}, accessoryOverridesEn: {}, wardrobeImages: {}, sceneImage: "", stagePos: {},
         dialogue: [{ charId: PROJECT.characters[0]?.id || "c1", lineAr: "جملة حوار جديدة في المونتاج...", emotion: "متفاعل", acousticEnv: "normal" }],
       });
       SELECTED_SCENE_IDX = PROJECT.scenes.length - 1;
@@ -1959,9 +2169,35 @@ ${scTxt}`;
       if (PROJECT.scenes.length > 1) {
         PROJECT.scenes.splice(SELECTED_SCENE_IDX, 1);
         SELECTED_SCENE_IDX = Math.max(0, SELECTED_SCENE_IDX - 1);
-        saveProject(); showToast("🗑️ تم قص وحذف المشهد!"); render();
+        saveProject(); showToast("🗑️ تم حذف المشهد!"); render();
       }
     };
+
+    // Stage Composer Sliders (Scale, Brightness, Flip, Reset)
+    const getCurStage = () => {
+      const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
+      const cid = sc?.dialogue?.[0]?.charId || PROJECT.characters[0]?.id || "c1";
+      if (!sc.stagePos) sc.stagePos = {};
+      if (!sc.stagePos[cid]) sc.stagePos[cid] = { x: 0, y: 0, scale: 1, flipX: false, brightness: 1 };
+      return sc.stagePos[cid];
+    };
+    const stgScale = document.getElementById("stgScaleSl");
+    if (stgScale) stgScale.oninput = () => {
+      const p = getCurStage(); p.scale = Number(stgScale.value) / 100;
+      const lb = document.getElementById("stgScaleLbl"); if (lb) lb.textContent = `${stgScale.value}%`;
+      saveProject(); refreshLiveMonitor();
+    };
+    const stgBr = document.getElementById("stgBrSl");
+    if (stgBr) stgBr.oninput = () => {
+      const p = getCurStage(); p.brightness = Number(stgBr.value) / 100;
+      const lb = document.getElementById("stgBrLbl"); if (lb) lb.textContent = `${stgBr.value}%`;
+      saveProject(); refreshLiveMonitor();
+    };
+    const stgFlip = document.getElementById("stgFlipBtn");
+    if (stgFlip) stgFlip.onclick = () => { const p = getCurStage(); p.flipX = !p.flipX; saveProject(); refreshLiveMonitor(); };
+    const stgReset = document.getElementById("stgResetBtn");
+    if (stgReset) stgReset.onclick = () => { const p = getCurStage(); p.x = 0; p.y = 0; p.scale = 1; p.flipX = false; p.brightness = 1; saveProject(); render(); };
+
     const togSub = document.getElementById("toggleSubBtn");
     if (togSub) togSub.onclick = () => { SHOW_SUBTITLES = !SHOW_SUBTITLES; render(); };
     const trSel = document.getElementById("transSel");
@@ -2001,7 +2237,7 @@ ${scTxt}`;
       b.onclick = () => { PROJECT.scenes[SELECTED_SCENE_IDX].dialogue.splice(Number(b.dataset.di), 1); saveProject(); render(); };
     });
 
-    // Under-Screen Audio Mixing & Mastering Console
+    // Under-Screen Audio Mixing & Mastering Console (+ Auto-Ducking!)
     const bindSlider = (id, key, lblId, fmt, scale = 1) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -2020,6 +2256,14 @@ ${scTxt}`;
     bindSlider("slTreble", "trebleDb", "vTrebLbl", (v) => `${v} dB`, 1);
     bindSlider("slSpeed", "speed", "vSpdLbl", (v) => `${v.toFixed(2)}x`, 100);
 
+    const togDuck = document.getElementById("toggleDuckBtn");
+    if (togDuck) {
+      togDuck.onclick = () => {
+        const cur = window.KEMET_AUDIO?.getMix();
+        window.KEMET_AUDIO?.setMix({ autoDucking: cur.autoDucking === false });
+        render();
+      };
+    }
     const togComp = document.getElementById("toggleCompBtn");
     if (togComp) {
       togComp.onclick = () => {
@@ -2037,13 +2281,13 @@ ${scTxt}`;
         window.KEMET_AUDIO?.startMusicMood(sc?.musicMood || "drama_tense", "mix_test");
         window.KEMET_AUDIO?.playSfx("dramatic_boom");
         window.KEMET_AUDIO?.speakCharacterLine(ln?.lineAr || "تجربة المكساج والهندسة الصوتية في استوديو كميت سينما", sp?.voiceId || "M01", "normal", "", "mix_test");
-        showToast("🎛️ جاري تجربة الميكس — حرّك أزرار الصوت والـ EQ واسمع الفرق فورًا!");
+        showToast("🎛️ جاري تجربة الميكس بـ Auto-Ducking!");
       };
     }
     const stopMix = document.getElementById("stopMixBtn");
     if (stopMix) stopMix.onclick = () => { window.KEMET_AUDIO?.stopAll(); ACTIVE_PREVIEW_TAG = ""; showToast("⏹️ تم إيقاف كل الأصوات."); render(); };
     const resetMix = document.getElementById("resetMixBtn");
-    if (resetMix) resetMix.onclick = () => { window.KEMET_AUDIO?.setMix({ dialogueVol: 1, musicVol: 0.45, sfxVol: 0.9, bassDb: 2, midDb: 0, trebleDb: 1, compressorOn: true, speed: 1 }); showToast("↩️ تم استعادة إعدادات الهندسة الصوتية الافتراضية."); render(); };
+    if (resetMix) resetMix.onclick = () => { window.KEMET_AUDIO?.setMix({ dialogueVol: 1, musicVol: 0.45, sfxVol: 0.9, bassDb: 2, midDb: 0, trebleDb: 1, compressorOn: true, autoDucking: true, speed: 1 }); showToast("↩️ تم استعادة الإعدادات الافتراضية."); render(); };
 
     // Under-Screen VFX / SFX / Music
     document.querySelectorAll(".dir-vfxmode").forEach((b) => {
@@ -2070,7 +2314,35 @@ ${scTxt}`;
       };
     });
 
-    // Under-Screen Poster & Presets
+    // Under-Screen TV Credits, Theme Song & Poster
+    const ensureCreditsObj = () => {
+      if (!PROJECT.themeCredits) {
+        PROJECT.themeCredits = { channel: "كميت دراما HD", producer: "استوديو كميت للإنتاج", director: "المخرج الآلي كميت AI", writer: "ورشة كميت الدرامية", songLyrics: "" };
+      }
+      return PROJECT.themeCredits;
+    };
+    document.querySelectorAll(".cr-field").forEach((el) => {
+      el.onchange = () => { ensureCreditsObj()[el.dataset.k] = el.value; saveProject(); refreshLiveMonitor(); };
+    });
+    const genSong = document.getElementById("genThemeSongBtn");
+    if (genSong) {
+      genSong.onclick = () => {
+        ensureCreditsObj().songLyrics = window.KEMET_SEASON?.generateThemeSongLyrics(PROJECT) || "";
+        saveProject(); showToast("🎵 تم تأليف كلمات أغنية تتر المسلسل بالمصري!"); render();
+      };
+    }
+    const playSong = document.getElementById("playThemeSongBtn");
+    if (playSong) {
+      playSong.onclick = () => {
+        const crObj = ensureCreditsObj();
+        const lyrics = crObj.songLyrics || window.KEMET_SEASON?.generateThemeSongLyrics(PROJECT) || PROJECT.seriesTitle;
+        toggleAudioPreview("theme_song_play", () => {
+          window.KEMET_AUDIO?.startMusicMood(PROJECT.musicMood || "saidi_oud", "theme_song_play");
+          return window.KEMET_AUDIO?.speakCharacterLine(lyrics, "M16", "hall", "", "theme_song_play");
+        });
+      };
+    }
+
     const posterCanvas = document.getElementById("posterCanvas");
     if (posterCanvas) window.KEMET_ENGINE.renderPosterCanvas(posterCanvas, PROJECT, POSTER_RATIO);
     document.querySelectorAll(".poster-ratio-btn").forEach((b) => { b.onclick = () => { POSTER_RATIO = b.dataset.r; render(); }; });
@@ -2199,6 +2471,36 @@ ${scTxt}`;
         const v = window.KEMET_CATALOG.VOICES.find((x) => x.id === ch.voiceId) || window.KEMET_CATALOG.VOICES[0];
         const tag = `char_voice_${idx}`;
         toggleAudioPreview(tag, () => window.KEMET_AUDIO.speakCharacterLine(v.sample, v.id, "normal", "", tag));
+      };
+    });
+    document.querySelectorAll(".rec-clone-btn").forEach((b) => {
+      b.onclick = async () => {
+        const ch = PROJECT.characters[Number(b.dataset.idx)];
+        if (!navigator.mediaDevices?.getUserMedia) { showToast("⚠️ الميكروفون غير متاح في هذا المتصفح."); return; }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mr = new MediaRecorder(stream);
+          const chunks = [];
+          mr.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+          mr.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            const fr = new FileReader();
+            fr.onload = () => { ch.voiceCloneSample = fr.result; saveProject(); showToast(`✅ تم حفظ عينة استنساخ صوت «${ch.name}» (٦ ثواني)!`); render(); };
+            fr.readAsDataURL(new Blob(chunks, { type: "audio/webm" }));
+          };
+          b.textContent = "🔴 جاري تسجيل ٦ ثواني...";
+          mr.start();
+          setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 6000);
+        } catch (_) { showToast("⚠️ اسمح بصلاحية الميكروفون لتسجيل عينة استنساخ الصوت."); }
+      };
+    });
+    document.querySelectorAll(".play-clone-btn").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.idx);
+        const ch = PROJECT.characters[idx];
+        if (!ch?.voiceCloneSample) return;
+        const tag = `clone_play_${idx}`;
+        toggleAudioPreview(tag, () => window.KEMET_AUDIO.speakCharacterLine("", ch.voiceId, "normal", ch.voiceCloneSample, tag));
       };
     });
 

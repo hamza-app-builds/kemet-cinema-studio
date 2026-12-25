@@ -227,10 +227,60 @@
     return lines.slice(0, 3);
   }
 
-  function drawSubtitleBar(ctx, speakerName, lineAr, emotion, outfitBadge, w, h, energy) {
+  function drawSubtitleBar(ctx, speakerName, lineAr, emotion, outfitBadge, w, h, energy, style = "cinema_bar", elapsedSec = 0) {
+    ctx.save();
+    if (style === "tiktok_karaoke") {
+      // Viral TikTok / Reels Word-by-Word Highlighted Karaoke Subtitles!
+      const words = String(lineAr || "").split(/\s+/).filter(Boolean);
+      const activeIdx = words.length ? Math.min(words.length - 1, Math.floor(elapsedSec * 2.6)) : 0;
+      const chunkStart = Math.max(0, activeIdx - 2);
+      const visible = words.slice(chunkStart, chunkStart + 6);
+      const y = h * 0.77;
+      ctx.font = `900 ${Math.round(h * 0.056)}px Cairo, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.direction = "rtl";
+      const fullStr = visible.join(" ");
+      const boxW = Math.min(w * 0.9, ctx.measureText(fullStr).width + 44);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+      ctx.fillRect((w - boxW) / 2, y - Math.round(h * 0.062), boxW, Math.round(h * 0.095));
+      ctx.strokeStyle = "#F59E0B";
+      ctx.lineWidth = 3;
+      ctx.strokeRect((w - boxW) / 2, y - Math.round(h * 0.062), boxW, Math.round(h * 0.095));
+
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillText(fullStr, w / 2, y);
+
+      // Highlighted active word badge right above!
+      const activeWord = words[activeIdx] || "";
+      if (activeWord) {
+        ctx.fillStyle = "#F59E0B";
+        ctx.font = `900 ${Math.round(h * 0.048)}px Cairo, sans-serif`;
+        ctx.fillText(`★ ${activeWord} ★`, w / 2, y - Math.round(h * 0.08));
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (style === "netflix_clean") {
+      ctx.textAlign = "center";
+      ctx.direction = "rtl";
+      ctx.shadowColor = "rgba(0,0,0,0.95)";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = `800 ${Math.round(h * 0.044)}px Cairo, sans-serif`;
+      const lines = wrapLines(ctx, lineAr, w * 0.84);
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, w / 2, h * 0.81 + idx * Math.round(h * 0.052));
+      });
+      ctx.restore();
+      return;
+    }
+
+    // Default: Egyptian Ramadan Cinema Bar
     const barH = Math.round(h * 0.22);
     const barY = h - barH - Math.round(h * 0.055);
-    ctx.save();
     ctx.fillStyle = "rgba(2, 6, 23, 0.80)";
     ctx.fillRect(w * 0.05, barY, w * 0.90, barH);
     ctx.strokeStyle = "#F59E0B";
@@ -260,7 +310,7 @@
     ctx.restore();
   }
 
-  function drawLetterbox(ctx, w, h, sceneTitle, badgeRight) {
+  function drawLetterbox(ctx, w, h, sceneTitle, badgeRight, channelName = "") {
     const lh = Math.round(h * 0.055);
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, lh);
@@ -269,17 +319,25 @@
     if (sceneTitle) {
       ctx.fillStyle = "rgba(253, 230, 138, 0.88)";
       ctx.textAlign = "right";
-      ctx.fillText(`🎬 كميت سينما AI · ${sceneTitle.slice(0, 56)}`, w - 16, lh - 8);
+      ctx.fillText(`🎬 ${channelName || "كميت سينما AI"} · ${sceneTitle.slice(0, 52)}`, w - 16, lh - 8);
     }
     if (badgeRight) {
       ctx.fillStyle = "rgba(148, 163, 184, 0.9)";
       ctx.textAlign = "left";
       ctx.fillText(badgeRight, 16, lh - 8);
     }
+    if (channelName) {
+      ctx.save();
+      ctx.fillStyle = "rgba(245, 158, 11, 0.78)";
+      ctx.font = `900 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
+      ctx.textAlign = "left";
+      ctx.fillText(`📺 ${channelName}`, 18, lh + Math.round(h * 0.045));
+      ctx.restore();
+    }
   }
 
-  function startRecorderIfRequested(canvas, recordVideo) {
-    if (!recordVideo || typeof MediaRecorder === "undefined" || !canvas.captureStream) return { recorder: null, chunks: [] };
+  function startRecorderIfRequested(canvas, recordVideo, preferMp4 = true) {
+    if (!recordVideo || typeof MediaRecorder === "undefined" || !canvas.captureStream) return { recorder: null, chunks: [], mime: "video/webm", ext: "webm" };
     try {
       const chunks = [];
       const videoStream = canvas.captureStream(25);
@@ -288,24 +346,44 @@
         ...videoStream.getVideoTracks(),
         ...(audioStream ? audioStream.getAudioTracks() : []),
       ]);
-      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-        ? "video/webm;codecs=vp9,opus"
-        : MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : "";
-      const recorder = mime ? new MediaRecorder(combined, { mimeType: mime }) : new MediaRecorder(combined);
+      const candidates = preferMp4
+        ? ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+        : ["video/webm;codecs=vp9,opus", "video/webm"];
+      const mime = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+      const ext = mime.includes("mp4") ? "mp4" : "webm";
+      const recorder = mime
+        ? new MediaRecorder(combined, { mimeType: mime, videoBitsPerSecond: 4500000 })
+        : new MediaRecorder(combined);
       recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
       recorder.start(300);
-      return { recorder, chunks };
+      return { recorder, chunks, mime: mime || "video/webm", ext };
     } catch (_) {
-      return { recorder: null, chunks: [] };
+      return { recorder: null, chunks: [], mime: "video/webm", ext: "webm" };
     }
   }
 
-  function finalizeRecorder(recorder, chunks, filename, onStatus, autoDownload = true) {
+  function finalizeRecorder(recorder, chunks, baseName, onStatus, autoDownload = true, mime = "video/webm", ext = "webm") {
     if (!recorder || recorder.state === "inactive") return Promise.resolve({ exported: false });
     return new Promise((resolve) => {
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: "video/webm" });
-        const url = URL.createObjectURL(blob);
+      recorder.onstop = async () => {
+        let finalBlob = new Blob(chunks, { type: mime });
+        let finalExt = ext;
+        // If user connected Free Cloud GPU v3.0 and recorded webm, automatically remux to true 1080p H.264 MP4!
+        const gpuUrl = (localStorage.getItem("kemet_cinema_gpu_url_v1") || "").trim();
+        if (gpuUrl && finalExt !== "mp4") {
+          try {
+            onStatus?.("🎞️ جاري تحويل الفيديو لـ MP4 حقيقي عبر سيرفر الـ GPU...");
+            const fd = new FormData();
+            fd.append("file", finalBlob, "episode.webm");
+            const r = await fetch(`${gpuUrl.replace(/\/$/, "")}/remux-mp4`, { method: "POST", body: fd });
+            if (r.ok) {
+              finalBlob = await r.blob();
+              finalExt = "mp4";
+            }
+          } catch (_) {}
+        }
+        const filename = `${baseName}.${finalExt}`;
+        const url = URL.createObjectURL(finalBlob);
         if (autoDownload) {
           const a = document.createElement("a");
           a.href = url;
@@ -313,9 +391,9 @@
           a.click();
           onStatus?.(`✅ تم تصدير وحفظ الفيديو (${filename}) بنجاح على جهازك!`);
         } else {
-          onStatus?.("✅ جاهز للعرض في مشغل الفيديو الداخلي!");
+          onStatus?.(`✅ جاهز للعرض في مشغل الفيديو الداخلي (${finalExt.toUpperCase()})!`);
         }
-        resolve({ exported: true, blobUrl: url, sizeKb: Math.round(blob.size / 1024) });
+        resolve({ exported: true, blobUrl: url, ext: finalExt, sizeKb: Math.round(finalBlob.size / 1024) });
       };
       recorder.stop();
     });
@@ -419,7 +497,7 @@
     }
     // 4) ESTABLISHING WIDE (Shows locked Location prominently with actor inset card or full wide shot!)
     else if (shotType === "establishing_wide" && locImg) {
-      drawCover(ctx, locImg, 0, 0, w, h, 1.02 + Math.min(0.12, elapsed * 0.025), panX, panY);
+      drawCover(ctx, locImg, 0, 0, w, h, 1.02 + Math.min(0.12, elapsed * 0.025), panX, speakBobY);
       if (spImg) {
         // Framed live speaker portrait inset over the establishing wide location!
         const pw = Math.round(w * 0.34);
@@ -473,55 +551,61 @@
     recordVideo = false,
     autoDownload = true,
     showSubtitles = true,
+    subtitleStyle = "cinema_bar",
     transition = "fade_black",
+    exportQuality = "720p",
+    showCredits = true,
   }) {
     stopPlayback();
     playing = true;
 
     const ratio = project.aspectRatio || "16:9";
-    canvas.width = ratio === "9:16" ? 540 : ratio === "1:1" ? 720 : 960;
-    canvas.height = ratio === "9:16" ? 960 : ratio === "1:1" ? 720 : 540;
+    const is1080 = exportQuality === "1080p";
+    canvas.width = ratio === "9:16" ? (is1080 ? 1080 : 540) : ratio === "1:1" ? (is1080 ? 1080 : 720) : (is1080 ? 1920 : 960);
+    canvas.height = ratio === "9:16" ? (is1080 ? 1920 : 960) : ratio === "1:1" ? (is1080 ? 1080 : 720) : (is1080 ? 1080 : 540);
     const w = canvas.width;
     const h = canvas.height;
     const ctx = canvas.getContext("2d");
     initParticles(w, h);
 
-    const { recorder, chunks } = startRecorderIfRequested(canvas, recordVideo);
+    const rec = startRecorderIfRequested(canvas, recordVideo, true);
+    const credits = project.themeCredits || {};
+    const channelName = credits.channel || "كميت دراما HD";
 
-    const showTitleCard = async (heading, sub, durMs = 2100, bgImg = null) => {
+    const showTitleCard = async (heading, sub, durMs = 1900, bgImg = null, footerTxt = "") => {
       const start = performance.now();
       return new Promise((resolve) => {
         const loop = () => {
           if (!playing) { resolve(); return; }
           const elapsed = performance.now() - start;
-          const alpha = Math.min(1, elapsed / 420);
+          const alpha = Math.min(1, elapsed / 400);
           ctx.fillStyle = "#060913";
           ctx.fillRect(0, 0, w, h);
           if (bgImg) {
             ctx.save();
-            ctx.globalAlpha = 0.28;
+            ctx.globalAlpha = 0.30;
             drawCover(ctx, bgImg, 0, 0, w, h, 1.05 + elapsed * 0.00003, 0, 0);
             ctx.restore();
           }
           const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.55);
           g.addColorStop(0, "rgba(245, 158, 11, 0.24)");
-          g.addColorStop(1, "rgba(6, 9, 19, 0.7)");
+          g.addColorStop(1, "rgba(6, 9, 19, 0.72)");
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, w, h);
           ctx.save();
           ctx.globalAlpha = alpha;
           ctx.textAlign = "center";
           ctx.fillStyle = "#F59E0B";
-          ctx.font = `900 ${Math.round(h * 0.082)}px Cairo, sans-serif`;
+          ctx.font = `900 ${Math.round(h * 0.078)}px Cairo, sans-serif`;
           ctx.fillText(heading, w / 2, h * 0.44);
           ctx.fillStyle = "#E2E8F0";
-          ctx.font = `700 ${Math.round(h * 0.040)}px Cairo, sans-serif`;
+          ctx.font = `700 ${Math.round(h * 0.038)}px Cairo, sans-serif`;
           ctx.fillText(sub, w / 2, h * 0.55);
           ctx.fillStyle = "#94A3B8";
-          ctx.font = `700 ${Math.round(h * 0.026)}px Cairo, sans-serif`;
-          ctx.fillText(`🏺 استوديو كميت سينما AI · الموسم ${project.seasonNumber || 1}`, w / 2, h * 0.72);
+          ctx.font = `700 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
+          ctx.fillText(footerTxt || `🏺 ${channelName} · الموسم ${project.seasonNumber || 1}`, w / 2, h * 0.72);
           ctx.restore();
-          drawLetterbox(ctx, w, h, project.seriesTitle, `S0${project.seasonNumber || 1}·E0${project.episodeNumber || 1}`);
+          drawLetterbox(ctx, w, h, project.seriesTitle, `S0${project.seasonNumber || 1}·E0${project.episodeNumber || 1}`, channelName);
           if (elapsed >= durMs) { resolve(); return; }
           rafId = requestAnimationFrame(loop);
         };
@@ -532,15 +616,26 @@
     const mainLoc = (project.locations || []).find((l) => l.locked) || (project.locations || [])[0];
     const mainLocImg = await loadImageCached(mainLoc?.photo || "");
 
-    // Intro Title Card
+    // Ramadan TV Opening Sequence (Title + Cast Billing + Director/Producer Credits!)
     onStatus?.("🎬 عرض تتر البداية...");
     window.KEMET_AUDIO?.playSfx("dramatic_boom");
     await showTitleCard(
       project.seriesTitle || "مسلسل كميت",
       `الموسم ${project.seasonNumber || 1} · ${project.episodeTitle || "الحلقة الأولى"}`,
-      2200,
-      mainLocImg
+      2000,
+      mainLocImg,
+      `إنتاج: ${credits.producer || "استوديو كميت"} · إخراج: ${credits.director || "كميت AI"}`
     );
+
+    if (showCredits && playing && (project.characters || []).length) {
+      await showTitleCard(
+        "★ بطولة نجوم المسلسل ★",
+        (project.characters || []).slice(0, 4).map((c) => c.name).join("  ·  "),
+        1400,
+        mainLocImg,
+        `تأليف: ${credits.writer || "ورشة كميت الدرامية"}`
+      );
+    }
 
     const chars = project.characters || [];
     const luts = window.KEMET_CATALOG?.COLOR_LUTS || [];
@@ -554,12 +649,11 @@
       window.KEMET_AUDIO?.startMusicMood(sc.musicMood || project.musicMood || "drama_tense");
       if (sc.sfxCue && sc.sfxCue !== "none") window.KEMET_AUDIO?.playSfx(sc.sfxCue);
 
-      // Brief 1.6s Wide Establishing Location Shot whenever a locked Location image exists!
       if (locImg && (sc.shotType === "establishing_wide" || si === 0 || sc.locationId)) {
         await showTitleCard(
           `📍 ${sc.location || locObj?.nameAr || "لوكيشن التصوير"}`,
           `${sc.timeOfDay || locObj?.timeAr || "ليلاً"} · ${sc.title || ""}`,
-          1500,
+          1300,
           locImg
         );
       }
@@ -573,8 +667,8 @@
         const ln = dialogue[di];
         const speaker = chars.find((c) => c.id === ln.charId) || chars[0];
         const partner = chars.find((c) => c.id !== speaker?.id) || null;
+        const stg = sc.stagePos?.[speaker?.id] || { x: 0, y: 0, scale: 1, flipX: false, brightness: 1 };
 
-        // 3 VFX Modes: manual | auto_ai | pre_prompt
         const vfxMode = sc.vfxMode || "manual";
         const autoCue = vfxMode === "auto_ai" && window.KEMET_CATALOG?.detectAutoVfxFromDialogue
           ? window.KEMET_CATALOG.detectAutoVfxFromDialogue(`${ln.lineAr || ""} ${sc.location || ""}`)
@@ -588,15 +682,13 @@
         const activeAcoustic = autoCue.acousticEnv || ln.acousticEnv || "normal";
         if (autoCue.sfxCue && autoCue.sfxCue !== "none") window.KEMET_AUDIO?.playSfx(autoCue.sfxCue);
 
-        const spWardrobeImgUrl = sc.wardrobeImages?.[speaker?.id] || speaker?.photo || "";
-        const ptWardrobeImgUrl = partner ? (sc.wardrobeImages?.[partner.id] || partner.photo || "") : "";
-        const spImg = await loadImageCached(spWardrobeImgUrl);
-        const ptImg = await loadImageCached(ptWardrobeImgUrl);
+        const spImg = await loadImageCached(sc.wardrobeImages?.[speaker?.id] || speaker?.photo || "");
+        const ptImg = await loadImageCached(partner ? (sc.wardrobeImages?.[partner.id] || partner.photo || "") : "");
         const outfitLabel = sc.outfitOverrides?.[speaker?.id] || speaker?.defaultOutfit || "";
         const accLabel = sc.accessoryOverrides?.[speaker?.id] || "";
         const badgeOutfit = accLabel ? `${outfitLabel} + ${accLabel}` : outfitLabel;
 
-        onStatus?.(`🎥 ${sc.title} · ${speaker?.name || "الممثل"} (${di + 1}/${dialogue.length}) [${vfxMode === "auto_ai" ? "AI VFX تلقائي" : vfxMode === "pre_prompt" ? "برومبت مسبق" : "يدوي"}]`);
+        onStatus?.(`🎥 ${sc.title} · ${speaker?.name || "الممثل"} (${di + 1}/${dialogue.length}) [${is1080 ? "1080p HD" : "720p"}]`);
 
         let lineActive = true;
         let tick = 0;
@@ -609,23 +701,25 @@
           const energy = window.KEMET_AUDIO?.getVoiceEnergy() || 0;
 
           ctx.save();
-          ctx.filter = lut?.filter || "none";
+          const br = stg.brightness && stg.brightness !== 1 ? ` brightness(${stg.brightness})` : "";
+          ctx.filter = `${lut?.filter || ""}${br}`.trim() || "none";
           ctx.fillStyle = "#0B1120";
           ctx.fillRect(0, 0, w, h);
 
           const cam = sc.cameraMove || "slow_zoom_in";
-          let zoom = 1.04 + Math.min(0.14, elapsed * 0.025);
-          let panX = 0;
-          let panY = 0;
-          if (cam === "zoom_out") zoom = Math.max(1.0, 1.18 - elapsed * 0.03);
-          else if (cam === "pan_left") panX = -Math.min(40, elapsed * 10);
-          else if (cam === "pan_right") panX = Math.min(40, elapsed * 10);
-          else if (cam === "dolly_dramatic") zoom = 1.02 + Math.min(0.22, elapsed * 0.05);
+          let zoom = (1.04 + Math.min(0.14, elapsed * 0.025)) * (stg.scale || 1);
+          let panX = (stg.x || 0) * (w / 960);
+          let panY = (stg.y || 0) * (h / 540);
+          if (cam === "zoom_out") zoom = Math.max(0.9, (1.18 - elapsed * 0.03) * (stg.scale || 1));
+          else if (cam === "pan_left") panX -= Math.min(40, elapsed * 10);
+          else if (cam === "pan_right") panX += Math.min(40, elapsed * 10);
+          else if (cam === "dolly_dramatic") zoom = (1.02 + Math.min(0.22, elapsed * 0.05)) * (stg.scale || 1);
           else if (cam === "handheld_action" || activeVfx === "action_shake") {
-            panX = Math.sin(tick * 0.7) * 5;
-            panY = Math.cos(tick * 0.9) * 4;
+            panX += Math.sin(tick * 0.7) * 5;
+            panY += Math.cos(tick * 0.9) * 4;
           }
 
+          if (stg.flipX) { ctx.translate(w, 0); ctx.scale(-1, 1); panX = -panX; }
           const speakZoom = zoom + energy * 0.022;
           const speakBobY = panY - energy * 5.5;
 
@@ -647,8 +741,8 @@
             ctx.fillStyle = `rgba(255,255,255,${(7 - tick) / 8})`;
             ctx.fillRect(0, 0, w, h);
           }
-          drawLetterbox(ctx, w, h, `${sc.title} · ${sc.location || locObj?.nameAr || ""}`, activeShot.toUpperCase());
-          if (showSubtitles) drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, badgeOutfit, w, h, energy);
+          drawLetterbox(ctx, w, h, `${sc.title} · ${sc.location || locObj?.nameAr || ""}`, activeShot.toUpperCase(), channelName);
+          if (showSubtitles) drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, badgeOutfit, w, h, energy, subtitleStyle, elapsed);
 
           rafId = requestAnimationFrame(renderFrame);
         };
@@ -666,18 +760,26 @@
     if (playing) {
       onProgress?.(98, scenesToPlay.length - 1, 0);
       onStatus?.("🎞️ تتر النهاية...");
-      await showTitleCard("النهاية — يتبع في الحلقة القادمة", `بطولة: ${chars.map((c) => c.name).join(" · ")}`, 1600, mainLocImg);
+      await showTitleCard(
+        "النهاية — يتبع في الحلقة القادمة",
+        `بطولة: ${chars.map((c) => c.name).join(" · ")}`,
+        1600,
+        mainLocImg,
+        `إنتاج: ${credits.producer || "استوديو كميت"} · إخراج: ${credits.director || "كميت AI"}`
+      );
     }
 
     playing = false;
     onProgress?.(100, scenesToPlay.length - 1, 0);
-    if (recorder) {
+    if (rec.recorder) {
       return await finalizeRecorder(
-        recorder,
-        chunks,
-        `kemet-s${project.seasonNumber || 1}-ep${project.episodeNumber || 1}.webm`,
+        rec.recorder,
+        rec.chunks,
+        `kemet-s${project.seasonNumber || 1}-ep${project.episodeNumber || 1}`,
         onStatus,
-        autoDownload
+        autoDownload,
+        rec.mime,
+        rec.ext
       );
     }
     onStatus?.("✅ انتهى عرض الحلقة بنجاح!");
@@ -699,7 +801,7 @@
     const ctx = canvas.getContext("2d");
     initParticles(w, h);
 
-    const { recorder, chunks } = startRecorderIfRequested(canvas, recordVideo);
+    const rec = startRecorderIfRequested(canvas, recordVideo, true);
     const chars = project.characters || [];
     const mainLoc = (project.locations || []).find((l) => l.locked) || (project.locations || [])[0];
     const locImg = await loadImageCached(mainLoc?.photo || "");
@@ -794,8 +896,8 @@
 
     window.KEMET_AUDIO?.stopMusic();
     playing = false;
-    if (recorder) {
-      return await finalizeRecorder(recorder, chunks, `kemet-trailer-${project.seasonNumber || 1}.webm`, onStatus);
+    if (rec.recorder) {
+      return await finalizeRecorder(rec.recorder, rec.chunks, `kemet-trailer-s${project.seasonNumber || 1}`, onStatus, true, rec.mime, rec.ext);
     }
     onStatus?.("✅ انتهى عرض البرومو التشويقي بنجاح!");
     return { exported: false };
@@ -920,7 +1022,7 @@
   /* =========================================================================
    * 4) LIVE STATIC PREVIEW FRAME (Updates Canvas Instantly on Any Edit!)
    * ========================================================================= */
-  async function drawStaticPreviewFrame(canvas, project, sceneIdx = 0, showSubtitles = true) {
+  async function drawStaticPreviewFrame(canvas, project, sceneIdx = 0, showSubtitles = true, subtitleStyle = "cinema_bar") {
     if (!canvas || !project) return;
     const ratio = project.aspectRatio || "16:9";
     canvas.width = ratio === "9:16" ? 540 : ratio === "1:1" ? 720 : 960;
@@ -940,17 +1042,22 @@
     const ln = sc?.dialogue?.[0] || { charId: chars[0]?.id || "", lineAr: project.tagline || "معاينة المشهد السينمائي الحي", emotion: "" };
     const speaker = chars.find((c) => c.id === ln.charId) || chars[0];
     const partner = chars.find((c) => c.id !== speaker?.id) || null;
+    const stg = sc?.stagePos?.[speaker?.id] || { x: 0, y: 0, scale: 1, flipX: false, brightness: 1 };
     const spImg = await loadImageCached(sc?.wardrobeImages?.[speaker?.id] || speaker?.photo || "");
     const ptImg = await loadImageCached(partner ? (sc?.wardrobeImages?.[partner.id] || partner.photo || "") : "");
     const outfitLabel = sc?.outfitOverrides?.[speaker?.id] || speaker?.defaultOutfit || "";
+    const channelName = project.themeCredits?.channel || "كميت دراما HD";
 
     ctx.save();
-    ctx.filter = lut?.filter || "none";
+    const br = stg.brightness && stg.brightness !== 1 ? ` brightness(${stg.brightness})` : "";
+    ctx.filter = `${lut?.filter || ""}${br}`.trim() || "none";
     ctx.fillStyle = "#0B1120";
     ctx.fillRect(0, 0, w, h);
+    let px = stg.x || 0;
+    if (stg.flipX) { ctx.translate(w, 0); ctx.scale(-1, 1); px = -px; }
     drawActorComposite({
       ctx, shotType: sc?.shotType || "close_up", spImg, ptImg, locImg,
-      speaker, partner, lut, speakZoom: 1.05, panX: 0, speakBobY: 0, energy: 0.25, w, h, elapsed: 1.2,
+      speaker, partner, lut, speakZoom: 1.05 * (stg.scale || 1), panX: px, speakBobY: stg.y || 0, energy: 0.25, w, h, elapsed: 1.2,
     });
     ctx.restore();
 
@@ -958,8 +1065,8 @@
     if (lut?.warm) { ctx.fillStyle = lut.warm; ctx.fillRect(0, 0, w, h); }
     drawDynamicLight(ctx, sc?.dynamicLight || "none", w, h, 14);
     drawVfx(ctx, sc?.weatherVfx || "none", w, h, 14);
-    drawLetterbox(ctx, w, h, `${sc?.title || project.seriesTitle} · ${sc?.location || locObj?.nameAr || ""}`, (sc?.shotType || "PREVIEW").toUpperCase());
-    if (showSubtitles) drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, outfitLabel, w, h, 0.28);
+    drawLetterbox(ctx, w, h, `${sc?.title || project.seriesTitle} · ${sc?.location || locObj?.nameAr || ""}`, (sc?.shotType || "PREVIEW").toUpperCase(), channelName);
+    if (showSubtitles) drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, outfitLabel, w, h, 0.28, subtitleStyle, 1.0);
   }
 
   window.KEMET_ENGINE = {
