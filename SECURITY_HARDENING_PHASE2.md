@@ -49,7 +49,7 @@ These are source-level regression tests. They have **not yet been executed in a 
 
 1. Implement server-side registration/login, password hashing with a modern KDF, secure session cookies, CSRF protection, and rate limiting.
 2. Enforce user ownership on every jobs/projects/productions read and write.
-3. Decide and implement a safe KV/D1 architecture. The current `worker/wrangler.toml` still points D1 binding `DB` at the production database ID and does not declare `KEMET_KV`. Do not run Wrangler or deploy using this config until a separate test-only config is created and verified.
+3. Decide and implement a safe KV/D1 architecture. A separate test-only config now exists at `worker/wrangler.test.toml`; verify its resource isolation and reconcile the actual test D1 schema before applying any migration. The production `worker/wrangler.toml` still points at the production D1 ID and does not declare `KEMET_KV`; never use it for test commands.
 4. Audit every AI endpoint for provider cost exposure, enforce server-side quotas/rate limits, and remove any provider whose free terms/limits are not verified for the intended use.
 5. Re-enable remote ZIP/watermark fetching only with a documented allowlist and SSRF protections.
 6. Add integration tests against isolated test resources and browser end-to-end tests.
