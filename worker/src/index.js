@@ -1,12 +1,11 @@
 /* =========================================================================
  * ☁️ KEMET Cinema AI v5.0 — Free Cloudflare Worker Engine Proxy
  * Deploy FREE on Cloudflare Workers (100,000 req/day + 10,000 AI neurons/day!)
- * Secrets (set via `wrangler secret put` — NEVER in public code!):
- *   GEMINI_API_KEY, GROQ_API_KEY
+ * No server-side provider secrets are currently used.
  * Endpoints:
  *   GET  /api/quota       -> Daily free quota counters & configured providers
- *   POST /api/plan        -> 1-Prompt -> Structured JSON (Gemini -> Groq -> Workers AI)
- *   POST /api/image       -> Cloudflare Workers AI FLUX.1 schnell
+ *   POST /api/plan        -> paused until authenticated free-tier safeguards exist
+ *   POST /api/image       -> paused until authenticated free-tier safeguards exist
  *   POST /api/video       -> disabled until non-billable inference is verified
  *   POST /api/proxy-fetch -> disabled until SSRF-safe allowlisting is implemented
  * ========================================================================= */
@@ -63,130 +62,20 @@ export default {
     // cannot isolate credentials between users; only server-owned, explicitly
     // free-tier providers may be enabled after billing safeguards are verified.
 
-    // 1) GET /api/quota — Configured providers; account billing is not inferred
-
-    if (url.pathname === "/api/agent") {
-      return json({ ok:true, name:"Kemet Cinema AI - Agent Connect", version:"1.0", base:url.origin,
-        endpoints:{quota:"GET /api/quota",plan:"POST /api/plan {prompt}",image:"POST /api/image {prompt,seed}",tts:"POST /api/tts {text,voice}",voices:"GET /api/voices",video:"POST /api/video {prompt,image}",review:"POST /api/review {plan}",jobs:"POST/GET /api/jobs"},
-        workflow:["POST /api/plan","POST /api/image per scene same seed/DNA","POST /api/tts one narrator","POST /api/review","Assemble/export, update /api/jobs until done"] });
-    }
-    // Fail closed until server-verified sessions and per-user ownership checks exist.
-    // The previous implementation trusted a client-supplied owner and exposed
-    // unfiltered job listings, so both methods are intentionally unavailable.
-    if (url.pathname === "/api/jobs" && (request.method === "POST" || request.method === "GET")) {
-      return json({
-        ok: false,
-        error: "Job cloud storage is temporarily unavailable until secure account authentication is enabled.",
-        code: "AUTH_REQUIRED"
-      }, 503);
-    }
+    // Public provider routes stay disabled until verified non-billable tiers,
+    // authenticated sessions, and atomic per-user quotas are implemented.
     if (url.pathname === "/api/quota") {
-      return json({
-        ok: true,
-        date: new Date().toISOString().slice(0, 10),
-        providers: {
-          gemini: { configured: !!env.GEMINI_API_KEY, limit: 500 },
-          groq: { configured: !!env.GROQ_API_KEY, limit: 1000 },
-          workers_ai: { configured: !!env.AI, note: "Cloudflare account limits and billing settings apply" },
-          gemini: { configured: !!env.GEMINI_API_KEY, note: "Use only while the account remains on a verified free tier" },
-          groq: { configured: !!env.GROQ_API_KEY, note: "Use only while the account remains on a verified free tier" },
-        },
-      });
+      return json({ ok: true, status: "paused_for_billing_safety", providers: {
+        gemini: { enabled: false, reason: "Billing tier and per-user limits are not verified" },
+        groq: { enabled: false, reason: "Billing tier and per-user limits are not verified" },
+        workers_ai: { enabled: false, reason: "Account-level billing limits are not verified" }
+      } });
     }
-
-    // 2) POST /api/plan — Gemini/Groq optional tiers, then Workers AI
     if (url.pathname === "/api/plan" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const prompt = String(body.prompt || "").trim();
-      if (!prompt) return json({ ok: false, error: "Empty prompt" }, 400);
-
-      const tried = [];
-      const planQuality = (p) => Array.isArray(p?.slides) && p.slides.length >= 6 && p.slides.filter((s)=>String(s.dialogue||"").length>8).length >= 3 && Array.isArray(p.characters) && p.characters.length >= 1;
-      const tfetch = (u,o) => fetch(u, { ...o, signal: AbortSignal.timeout(30000) });
-      const sys = `You are KEMET Egyptian Cinema AI Director. Return ONLY valid JSON (no markdown). Turn the user's complete production prompt into a ready episode: 6-10 shots, each 5-10 seconds, hook in shot 1, emotional arc, Egyptian dialect narration/dialogue exactly in the user's spirit. CRITICAL: every narration must be a FULL spoken sentence of 15-25 Egyptian words telling that beat of the story, never a fragment or title. Headlines 2-5 words. Dialogue lines full sentences too.  SERIES: if the prompt is a series in parts/episodes, split into episodes each with its own slides, same characters/locations/palette, each episode ends with a hook for the next; return episodes array plus slides of episode 1. STYLE RECIPE (from reference story channels Ahmed chose): horizontal 16:9 story episode; slide 1 is a HOOK from the climax ending with an open question, then linear story; only 2-3 repeated locations; ONE locked color palette (warm gold for safety/home vs cold blue for danger/night) in every imagePromptEn; each character has a fixed color-coded wardrobe + signature accessory repeated verbatim; one recurring visual motif object linking start to end; one shot per narration sentence, medium/close shots, slow camera only (slow_zoom_in/pan_left/pan_right/zoom_out); single narrator voice, dialogue short and connected; music low under voice; cover = one conflict moment, two big faces, title 3-5 words. CONTINUITY IS MANDATORY: ONE main location and ONE time of day/lighting for the whole episode unless the prompt explicitly moves; every imagePromptEn must repeat the character visual_dna_en VERBATIM (exact age, face shape, eyes, nose, hair, skin, wardrobe) and only change the action/camera; same wardrobe in every shot; visual_dna_en must be very detailed. Every slide MUST have dialogue: a full Egyptian spoken line by the character that continues the previous line like a real conversation, and narration must flow into dialogue as one connected story, never isolated fragments. Choose per shot: camera (slow_zoom_in|zoom_out|pan_left|pan_right|dolly_dramatic|handheld_action), vfx (dust_motes|rain|fog_smoke|lens_flare|film_grain|none), light (dawn_gold|golden_sunset|neon_pulse|fire_flicker|none), sfx (sea_waves|key_turn|door_creak|paper_rustle|wind_desert|heartbeat|thunder_clap|dramatic_boom|none), lut (teal_orange|saidi_warm|dark_cinema|pharaonic_gold), emotion (dramatic|excited|sad|mystery|whisper|promo), musicMood (sad_ney|saidi_oud|drama_tense|horror_drone|romance_strings|shaabi_beat). Schema: {"title":"","aspect":"16:9","musicMood":"sad_ney","characters":[{"id":"c1","name":"","gender":"female|male","role":"","visual_dna_en":"","wardrobe":"","seed":441821}],"locations":[{"id":"l1","name":"","description_en":"","time":"","mood":""}],"slides":[{"headline":"","narration":"","dialogue":"","durationSec":8,"emotion":"dramatic","camera":"slow_zoom_in","vfx":"dust_motes","light":"dawn_gold","sfx":"sea_waves","lut":"teal_orange","imagePromptEn":"photorealistic 35mm Egyptian cinema still, same characters/wardrobe, no text","motionPromptEn":""}]}`;
-
-      // Tier 1: Gemini Free
-      if (env.GEMINI_API_KEY) {
-        try {
-          let r = null;
-          for (const gm of ["gemini-2.0-flash","gemini-2.5-flash-lite","gemini-3.8-flash"]) {
-            r = await tfetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-            body: JSON.stringify({ contents: [{ parts: [{ text: `${sys}\n\nPROMPT:\n${prompt}` }] }], generationConfig: { responseMimeType: "application/json" } }),
-            });
-            if (r.ok) break; tried.push(`gemini-${gm}:${r.status}`);
-          }
-          if (!r.ok) tried.push(`gemini:${r.status}:${(await r.text()).slice(0,160)}`);
-          if (r.ok) {
-            const j = await r.json();
-            const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            const gp = JSON.parse(txt.replace(/```json|```/g, "").trim()); if (planQuality(gp)) return json({ ok: true, provider: "Gemini Free", plan: gp }); tried.push("gemini:low-quality");
-          }
-        } catch (_) {}
-      }
-
-      // Tier 2: Groq Free
-      if (env.GROQ_API_KEY) {
-        try {
-          const r = await tfetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GROQ_API_KEY}` },
-            body: JSON.stringify({ model: "openai/gpt-oss-120b", max_completion_tokens: 8000, reasoning_effort: "low", response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: prompt }] }),
-          });
-          if (!r.ok) tried.push(`groq:${r.status}:${(await r.text()).slice(0,160)}`);
-          if (r.ok) {
-            const j = await r.json();
-            const qp = JSON.parse(j.choices[0].message.content); if (planQuality(qp)) return json({ ok: true, provider: "Groq Free", plan: qp }); tried.push("groq:low-quality");
-          }
-        } catch (_) {}
-      }
-
-      // Tier 3: Cloudflare Workers AI. No external paid-credit/trial fallback.
-      if (env.AI) {
-        try {
-          const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-            messages: [{ role: "system", content: sys }, { role: "user", content: prompt }],
-            max_tokens: 4096,
-          });
-          if (out?.response && typeof out.response === "object") {
-            return json({ ok: true, provider: "Cloudflare Workers AI", tried, plan: out.response });
-          }
-          let raw = String(out?.response || "").replace(/```json|```/g, "").trim();
-          const firstBrace = raw.indexOf("{");
-          const lastBrace = raw.lastIndexOf("}");
-          if (firstBrace >= 0 && lastBrace > firstBrace) raw = raw.slice(firstBrace, lastBrace + 1);
-          return json({ ok: true, provider: "Cloudflare Workers AI", tried, plan: JSON.parse(raw) });
-        } catch (err) {
-          return json({ ok: false, error: `Workers AI plan failed: ${String(err).slice(0, 300)}` }, 502);
-        }
-      }
-
-      return json({ ok: false, error: "No free LLM provider configured yet." }, 503);
+      return json({ ok: false, code: "GENERATION_PAUSED", error: "Cloud plan generation is paused to prevent unexpected charges." }, 503);
     }
-
-    // 3) POST /api/image — Cloudflare Workers AI FLUX only; no external fallback
     if (url.pathname === "/api/image" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const faceLock = body.characterDna ? ` Same exact character face, hair and wardrobe in every shot: ${body.characterDna}.` : "";
-      const prompt = (String(body.prompt || "Photorealistic 35mm Egyptian cinema still, dramatic golden lighting, 8k") + faceLock).slice(0, 1200);
-      const tried = [];
-      const planQuality = (p) => Array.isArray(p?.slides) && p.slides.length >= 6 && p.slides.filter((s)=>String(s.dialogue||"").length>8).length >= 3 && Array.isArray(p.characters) && p.characters.length >= 1;
-      const tfetch = (u,o) => fetch(u, { ...o, signal: AbortSignal.timeout(30000) });
-      // Source 2: Cloudflare FLUX.1 schnell (free daily quota)
-      if (env.AI) {
-      tried.push("cloudflare_flux");
-      try {
-        const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt,
-        });
-        if (res && res.image) {
-          return json({ ok: true, provider: "Cloudflare FLUX.1 schnell", image: `data:image/jpeg;base64,${res.image}`, tried });
-        }
-      } catch (_) {}
-      }
-      // No third-party image fallback: avoid unmetered or potentially billable services.
-      return json({ ok: false, error: "All image sources exhausted today", tried }, 503);
+      return json({ ok: false, code: "GENERATION_PAUSED", error: "Cloud image generation is paused to prevent unexpected charges." }, 503);
     }
 
     // 4) POST /api/video — Auto-switching video sources with face lock
@@ -204,73 +93,12 @@ export default {
       }, 503);
     }
 
-    // 4b) GET /api/voices — Egyptian Voice Vault catalogue
+    // Voice catalogue is metadata only; it performs no remote inference.
     if (url.pathname === "/api/voices") {
-      return json({ ok: true, voices: EGYPTIAN_VOICES.map(({ id, name, gender }) => ({ id, name, gender })), engine: env.GEMINI_API_KEY ? "Gemini TTS (Egyptian Arabic)" : "fallback" });
+      return json({ ok: true, voices: EGYPTIAN_VOICES.map(({ id, name, gender }) => ({ id, name, gender })), engine: "local-only" });
     }
-
-    // 5) POST /api/tts — Egyptian voice vault via Gemini TTS, MP3 fallback
-    if ((url.pathname === "/api/tts" && (request.method === "GET" || request.method === "POST"))) {
-      let text = url.searchParams.get("text") || "";
-      let voiceId = url.searchParams.get("voice") || "";
-      let emotion = url.searchParams.get("emotion") || "";
-      if (request.method === "POST") {
-        const b = await request.json().catch(() => ({}));
-        if (!text) text = String(b.text || "");
-        if (!voiceId) voiceId = String(b.voice || "");
-        if (!emotion) emotion = String(b.emotion || "");
-      }
-      text = text.trim().slice(0, 600);
-      if (!text) return json({ ok: false, error: "Empty text" }, 400);
-      const persona = EGYPTIAN_VOICES.find((v) => v.id === voiceId) || EGYPTIAN_VOICES[0];
-      if (env.GEMINI_API_KEY) {
-        try {
-          const stylePrompt = `You are a real Egyptian actor recording a film voiceover, NOT a robot reading text. Perform this line in authentic spoken Egyptian Arabic (Cairo dialect, ق as ء, ج as g) as a ${persona.style}${emotion ? `, feeling ${emotion}` : ""}. VOICE LOCK: this is one episode recorded by ONE narrator in ONE session: keep the exact same voice identity, pitch, pace and tone in every line, only the feeling changes slightly. Natural human delivery: breathe before the line, stress the emotional words, small natural pauses at commas, let the voice smile or tremble where the meaning does. Never monotone, never announcer-like. Say only the line itself:\n${text}`;
-          // Natural-voice chain: Gemini Pro TTS (most expressive) -> Gemini Flash TTS
-          let r = null;
-          for (const model of ["gemini-2.5-pro-preview-tts", "gemini-2.5-flash-preview-tts"]) {
-            r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: stylePrompt }] }],
-                generationConfig: {
-                  temperature: 0.25,
-                  responseModalities: ["AUDIO"],
-                  speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: persona.base } } },
-                },
-              }),
-            });
-            if (r.ok) break;
-          }
-          if (r && r.ok) {
-            const j = await r.json();
-            const b64 = j?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data || "";
-            if (b64) {
-              const bin = atob(b64);
-              const pcm = new Uint8Array(bin.length);
-              for (let i = 0; i < bin.length; i++) pcm[i] = bin.charCodeAt(i);
-              return new Response(pcmToWav(pcm), {
-                status: 200,
-                headers: { "Content-Type": "audio/wav", "X-Kemet-Voice": persona.id, ...CORS },
-              });
-            }
-          }
-        } catch (_) {}
-      }
-      text = text.slice(0, 200);
-      try {
-        const r = await fetch(`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(text)}`, {
-          headers: { "User-Agent": "Mozilla/5.0" },
-        });
-        if (r.ok) {
-          return new Response(r.body, {
-            status: 200,
-            headers: { "Content-Type": "audio/mpeg", ...CORS },
-          });
-        }
-      } catch (_) {}
-      return json({ ok: false, error: "TTS upstream unavailable" }, 502);
+    if (url.pathname === "/api/tts" && (request.method === "GET" || request.method === "POST")) {
+      return json({ ok: false, code: "TTS_PAUSED", error: "Cloud voice generation is paused. Use a local/browser voice engine." }, 503);
     }
 
     // 5b) POST /api/review — Cloud AI quality reviewer before export
@@ -287,20 +115,7 @@ export default {
         if (!s.narration) issues.push({ slide: i + 1, type: "no_narration", fix: "write_narration" });
         if (s.sfx === "none" && /بحر|موج|باب|مفتاح|ورق|ريح/.test(s.narration || "")) issues.push({ slide: i + 1, type: "missing_sfx", fix: "add_sfx" });
       });
-      let aiVerdict = null;
-      if (env.GEMINI_API_KEY) {
-        try {
-          const parts = [{ text: `You are KEMET quality reviewer. Review these episode slides for: image-narration match, same character face/wardrobe across slides, time of day and lighting consistency, cinematic quality. Return ONLY JSON {"score":0-100,"verdict":"pass|fix","notes":["short Arabic note per problem"]}. Slides: ${JSON.stringify(slides.map(s=>({headline:s.headline,narration:s.narration,light:s.light})))}` }];
-          const firstImg = slides.find((s) => String(s.img || "").startsWith("data:image"));
-          if (firstImg) parts.push({ inlineData: { mimeType: "image/jpeg", data: firstImg.img.split(",")[1] } });
-          const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", {
-            method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
-          });
-          if (r.ok) { const j = await r.json(); aiVerdict = JSON.parse((j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}").replace(/```json|```/g, "").trim()); }
-        } catch (_) {}
-      }
-      return json({ ok: true, engine: aiVerdict ? "Gemini cloud reviewer" : "local rules reviewer", issues, aiVerdict, pass: issues.length === 0 && (!aiVerdict || aiVerdict.verdict !== "fix") });
+      return json({ ok: true, engine: "local rules reviewer", issues, aiVerdict: null, pass: issues.length === 0 });
     }
 
     // 6) POST /api/proxy-fetch — CORS-safe Remote ZIP / Watermark Image Fetcher
