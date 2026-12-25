@@ -1083,15 +1083,23 @@
           proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
           const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
           const mgrNarr=document.getElementById("mgrNarrator")?.value; proj.narratorId = mgrNarr==="female" ? "N_F01" : mgrNarr==="male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01"); proj.aspect = document.getElementById("mgrAspect")?.value || "16:9";
-          let slides = plan.slides.filter((s)=>!/حوار مصري|راوية مصرية|موسيقى ناي|مؤثرات|إضاءة فجر|غلاف أول|نهاية مفتوحة|مسلسل درامي مصري:/.test(`${s.headline||""} ${s.narration||""}`)).slice(0, 10);
+          const INSTR = /حوار مصري|راو(ي|ية) مصري|موسيقى|مؤثرات|إضاءة|غلاف|نهاية مفتوحة|مسلسل درامي|برومبت|سيناريو|خطة إخراج|تعليمات|ملحوظة|تنبيه|كاميرا|لقطة (قريبة|واسعة|متوسطة)|16:9|9:16|شخصيات\s*:|لوكيشن|ديكور|موتيف|اشترك في القناة|فعّل الجرس/;
+          let slides = plan.slides.filter((s)=>{ const h=String(s.headline||""), n=String(s.narration||"");
+            if (INSTR.test(h)) return false;
+            if (INSTR.test(n) && (n.length<90 || /[:：]/.test(n.slice(0,40)))) return false;
+            return n.trim().length>=12; }).slice(0, 10);
           if (slides.length < 8) {
             const sentences = txt.split(/[.!؟\n،]/).map((x)=>x.trim()).filter((x)=>x.length>12);
             const shots = ["wide establishing shot of the location","medium shot, character enters","close-up on hands and the key object","two-shot dialogue, mother warns her","over-shoulder shot at the wooden door","close-up face reaction, suspense","interior reveal shot, old photo and letter","final close-up, open question look to camera"];
-            slides = shots.map((sh,i)=>({ headline: sentences[i]?.slice(0,60) || `مشهد ${i+1}`,
-              narration: sentences[i] || slides[0]?.narration || txt.slice(0,120),
-              dialogue: i===3 ? "الأم: ما تفتحيش الباب ده يا ليلى. ليلى: لازم أعرف الحقيقة يا ماما." : "",
+            const usedNar = new Set(slides.map((x)=>String(x.narration||"").slice(0,40)));
+            const extra = shots.map((sh,i)=>({ headline: sentences[i]?.slice(0,60) || `مشهد ${i+1}`,
+              narration: sentences[i] || txt.slice(0,120),
+              dialogue: "",
               imagePromptEn: `${sh}. ${sentences[i]||txt.slice(0,160)}`, durationSec: 8,
-              sfx: /بحر/.test(sentences[i]||"") ? "sea_waves" : /باب/.test(sentences[i]||"") ? "door_creak" : /مفتاح/.test(sentences[i]||"") ? "key_turn" : /ورق|جواب/.test(sentences[i]||"") ? "paper_rustle" : "none" }));
+              sfx: /بحر/.test(sentences[i]||"") ? "sea_waves" : /باب/.test(sentences[i]||"") ? "door_creak" : /مفتاح/.test(sentences[i]||"") ? "key_turn" : /ورق|جواب/.test(sentences[i]||"") ? "paper_rustle" : "none" }))
+              .filter((x)=>!usedNar.has(String(x.narration).slice(0,40)));
+            slides = slides.concat(extra).slice(0, 10);
+            if (slides.length < 6) slides = extra.slice(0, 8);
           }
           proj.slides = slides.map((s, i) => ({
             id: `one_${Date.now()}_${i}`, img: "",
@@ -1118,7 +1126,8 @@
             s.img = (img && img.ok && img.image) ? img.image : (proj.slides[i - 1]?.img || "assets/locations/cairo_night.jpg");
           }
           // Cover thumbnail first + outro last (Ahmed's production line rule)
-          const coverHeadline = proj.title || slides[0]?.headline || "حلقة جديدة";
+          const hookQ = [slides[0]?.headline, ...(String(slides[0]?.narration||"").match(/[^.!؟]*؟/g)||[])].find((x)=>x && /؟/.test(x));
+          const coverHeadline = (hookQ ? String(hookQ).trim().slice(0,60) : proj.title) || slides[0]?.headline || "حلقة جديدة";
           proj.slides.unshift({
             id: `cover_${Date.now()}`, img: proj.slides[0]?.img || "",
             headline: coverHeadline, narration: slides[0]?.narration && !/مسلسل درامي/.test(slides[0].narration) ? slides[0].narration : coverHeadline,
