@@ -42,7 +42,7 @@
     },
     forceBrandWatermarkForFree: false,
     vipEmails: [],
-    vipCodes: ["KEMET-VIP-2026"],
+    vipCodes: [],
   };
 
   function todayKey() {
@@ -197,18 +197,18 @@
     return u;
   }
 
+  // Client-side role fields are user-editable and must never grant admin access.
   function isCurrentAdmin() {
-    const u = getCurrentUser();
-    return !!(u && (u.role === "admin" || isAdminEmail(u.email)));
+    const em = getCurrentEmail();
+    return !!em && isAdminEmail(em);
   }
 
   function isFeatureLocked(featureKey) {
     if (isCurrentAdmin()) return false;
     const cfg = getAdminConfig();
-    if (!cfg.locks?.[featureKey]) return false;
-    const u = getCurrentUser();
-    if (u && (u.vip || (cfg.vipEmails || []).includes(u.email))) return false;
-    return true;
+    // Local VIP flags are editable by visitors and are not proof of entitlement.
+    // Validate VIP on a trusted server before enabling privileged features.
+    return !!cfg.locks?.[featureKey];
   }
 
   async function registerOrSignIn({ email, password, name = "", isRegister = false, requireAdmin = false }) {
@@ -541,17 +541,11 @@
   }
 
   function redeemVipCode(code) {
-    const clean = String(code || "").trim().toUpperCase();
-    const cfg = getAdminConfig();
-    if (!clean || !(cfg.vipCodes || []).includes(clean)) return { ok: false, error: "كود التفعيل غير صحيح." };
-    const u = getCurrentUser();
-    if (!u) return { ok: false, error: "سجّل دخولك بالإيميل الأول لتفعيل الكود على حسابك." };
-    updateCurrentUser((usr) => { usr.vip = true; });
-    if (!cfg.vipEmails.includes(u.email)) {
-      cfg.vipEmails.push(u.email);
-      saveAdminConfig(cfg);
-    }
-    return { ok: true };
+    // Fail closed: static client-side code cannot securely validate VIP entitlements.
+    return {
+      ok: false,
+      error: "تفعيل VIP متوقف مؤقتًا لحين ربط التحقق بخادم آمن.",
+    };
   }
 
   window.KEMET_ACCOUNTS = {
