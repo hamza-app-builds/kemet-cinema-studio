@@ -113,3 +113,12 @@ A deeper review found that Pollinations documentation is not consistent enough t
 Cloudflare Workers AI has a documented 10,000 Neurons/day free allocation, but usage above that allocation is billed on Workers Paid, and some models require a paid billing method. The actual account plan is not verifiable from repository code. Keep `POST /api/image` paused until the account plan, model eligibility, and server-side quota controls are verified.
 
 Added `worker/IMAGE_PROVIDER_DECISION.md` and `tests/image-provider-safety.test.cjs` to record this decision and prevent accidental reintroduction of the retired host or unverified paid fallback. These tests are source-level checks, not live provider integration tests.
+
+
+## Free media providers added — 2026-12-25
+
+- Added direct BYOK Azure Speech F0 integration for Egyptian Arabic neural voices `ar-EG-SalmaNeural` and `ar-EG-ShakirNeural`. The UI accepts `region|key`; audio is requested from the user's browser and cached in memory for replay. The provider's F0 tier documents 500,000 neural characters/month. No Azure Paid/S0 fallback is configured.
+- Added direct BYOK Cloudflare Workers AI image generation pinned to `@cf/black-forest-labs/flux-2-klein-4b`. The UI requires the explicit `FREE|account-id|token` format and validates account ID and token shape. This is intended only for a Workers Free account; the 10,000 Neurons/day allowance can be exceeded with billing on Workers Paid. The browser does not call the project Worker or any production endpoint for this feature.
+- API credentials remain in browser local storage under the existing BYOK design. This is not equivalent to a server-side vault and remains exposed to same-origin XSS; users should use narrowly scoped provider keys and avoid shared/public devices.
+- Cloudflare image generation and Azure speech require real credentials and browser CORS/runtime verification. CI tests only validate source-level safeguards and cannot prove provider credentials, plan tier, CORS or generated media quality.
+- No free hosted text-to-video service with a durable no-payment quota was verified. Existing browser timeline/export is retained as the genuinely no-inference-cost video assembly path; LTX-2.5 is documented only as a self-host option requiring GPU resources.
