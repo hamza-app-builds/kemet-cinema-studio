@@ -87,8 +87,7 @@ export default {
       return json({ ok: false, code: "GENERATION_PAUSED", error: "Cloud image generation is paused to prevent unexpected charges." }, 503);
     }
 
-    // 4) POST /api/video — Auto-switching video sources with face lock
-    // Free-only order: Hugging Face inference; otherwise return a clear unavailable response.
+    // POST /api/video — disabled until a verified non-billable provider exists.
     // Face consistency: reference image + character DNA + fixed seed ride every request.
     // Video generation is disabled until a provider with a verifiably free,
     // non-billable inference path is selected and isolated. A token alone is
@@ -110,9 +109,7 @@ export default {
       return json({ ok: false, code: "TTS_PAUSED", error: "Cloud voice generation is paused. Use a local/browser voice engine." }, 503);
     }
 
-    // 5b) POST /api/review — Cloud AI quality reviewer before export
-    // Checks every slide: image matches narration, face/wardrobe consistency,
-    // time/lighting, headline truncation, missing effects, voice language.
+    // POST /api/review — deterministic local checks only; no AI provider call.
     if (url.pathname === "/api/review" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const slides = Array.isArray(body.slides) ? body.slides.slice(0, 12) : [];
