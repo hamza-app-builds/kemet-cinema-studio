@@ -1,41 +1,115 @@
 /* =========================================================================
- * 🔊 محرك الصوت المصري الـ ٤٠ والمؤثرات الصوتية الأوفلاين — js/cinema-audio.js
- * - 40 Distinct Egyptian Voices (M01–M20 Male + F01–F20 Female) via /api/tts + WebAudio Sculptor DSP
- * - 5 Acoustic Environments (Studio · Phone · Hall · Flashback · Whisper)
- * - 18 Built-in Offline Foley SFX + 8 Dynamic Procedural Egyptian Music Moods
- * - Real-time Audio Volume Envelope (0..1) driving Live Actor Lip-Sync on Canvas!
- * - Mixes all Speech + SFX + Music into a MediaStreamDestination for Video Recording!
+ * 🔊 محرك الصوت والمكساج والهندسة الصوتية v2.5 PRO — js/cinema-audio.js
+ * - 40 Egyptian Voices (M01–M20 Male + F01–F20 Female) + Play/Stop State Control
+ * - Real-time Audio Mixing Console: Dialogue Gain, Music Gain, SFX Gain
+ * - Real-time Mastering EQ: Bass (180Hz) · Mid (1400Hz) · Treble (4200Hz) + Cinema Compressor
+ * - 18 Offline Foley SFX + 8 Procedural Egyptian Music Moods
+ * - Location & Accessory Ambient Audio Previews (Play/Stop anywhere in the Studio!)
  * ========================================================================= */
 (function () {
   "use strict";
 
   let ctx = null;
-  let masterGain = null;
+  let masterInput = null;
+  let dialogueBus = null;
+  let musicBus = null;
+  let sfxBus = null;
+  let eqBass = null;
+  let eqMid = null;
+  let eqTreble = null;
+  let compressor = null;
   let analyser = null;
   let streamDest = null;
+
   let musicTimer = null;
+  let ambientTimer = null;
   let activeSources = [];
   let syntheticTalkUntil = 0;
+  let currentPlayingTag = "";
+
+  const MIX = {
+    dialogueVol: 1.0,
+    musicVol: 0.45,
+    sfxVol: 0.9,
+    bassDb: 2,
+    midDb: 0,
+    trebleDb: 1,
+    compressorOn: true,
+    speed: 1.0,
+  };
 
   function ensureAudio() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
-      masterGain = ctx.createGain();
-      masterGain.gain.value = 0.92;
+
+      dialogueBus = ctx.createGain();
+      dialogueBus.gain.value = MIX.dialogueVol;
+
+      musicBus = ctx.createGain();
+      musicBus.gain.value = MIX.musicVol;
+
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = MIX.sfxVol;
+
+      masterInput = ctx.createGain();
+      masterInput.gain.value = 0.95;
+
+      eqBass = ctx.createBiquadFilter();
+      eqBass.type = "lowshelf"; eqBass.frequency.value = 180; eqBass.gain.value = MIX.bassDb;
+
+      eqMid = ctx.createBiquadFilter();
+      eqMid.type = "peaking"; eqMid.frequency.value = 1400; eqMid.gain.value = MIX.midDb;
+
+      eqTreble = ctx.createBiquadFilter();
+      eqTreble.type = "highshelf"; eqTreble.frequency.value = 4200; eqTreble.gain.value = MIX.trebleDb;
+
+      compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4;
+
       analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      masterGain.connect(analyser);
+
+      dialogueBus.connect(masterInput);
+      musicBus.connect(masterInput);
+      sfxBus.connect(masterInput);
+
+      masterInput.connect(eqBass);
+      eqBass.connect(eqMid);
+      eqMid.connect(eqTreble);
+      eqTreble.connect(compressor);
+      compressor.connect(analyser);
       analyser.connect(ctx.destination);
+
       try {
         streamDest = ctx.createMediaStreamDestination();
-        masterGain.connect(streamDest);
+        compressor.connect(streamDest);
       } catch (_) {}
     }
     if (ctx.state === "suspended") {
       try { ctx.resume(); } catch (_) {}
     }
     return ctx;
+  }
+
+  function setMix(partial) {
+    Object.assign(MIX, partial || {});
+    if (ctx) {
+      if (dialogueBus) dialogueBus.gain.value = Math.max(0, Math.min(1.8, Number(MIX.dialogueVol)));
+      if (musicBus) musicBus.gain.value = Math.max(0, Math.min(1.5, Number(MIX.musicVol)));
+      if (sfxBus) sfxBus.gain.value = Math.max(0, Math.min(1.8, Number(MIX.sfxVol)));
+      if (eqBass) eqBass.gain.value = Math.max(-12, Math.min(12, Number(MIX.bassDb)));
+      if (eqMid) eqMid.gain.value = Math.max(-12, Math.min(12, Number(MIX.midDb)));
+      if (eqTreble) eqTreble.gain.value = Math.max(-12, Math.min(12, Number(MIX.trebleDb)));
+      if (compressor) compressor.ratio.value = MIX.compressorOn ? 4 : 1;
+    }
+    return { ...MIX };
+  }
+
+  function getMix() {
+    return { ...MIX };
   }
 
   function getOutputStream() {
@@ -70,9 +144,19 @@
     return curve;
   }
 
+  function stopAmbient() {
+    if (ambientTimer) { clearInterval(ambientTimer); ambientTimer = null; }
+  }
+
+  function stopMusic() {
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  }
+
   function stopAll() {
     syntheticTalkUntil = 0;
-    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    currentPlayingTag = "";
+    stopMusic();
+    stopAmbient();
     activeSources.forEach((s) => { try { s.stop(); } catch (_) {} });
     activeSources = [];
     if ("speechSynthesis" in window) {
@@ -80,13 +164,18 @@
     }
   }
 
+  function getPlayingTag() {
+    return currentPlayingTag;
+  }
+
   /* =========================================================================
-   * SPEAK LINE WITH LOCKED CHARACTER VOICE (M01–F12) + ACOUSTIC ENVIRONMENT
+   * SPEAK LINE WITH LOCKED CHARACTER VOICE (M01–F20) + ACOUSTIC ENVIRONMENT
    * ========================================================================= */
-  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "") {
+  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "") {
     const ac = ensureAudio();
     const clean = String(text || "").trim();
-    if (!clean && !customAudioDataUrl) return { durationMs: 800 };
+    if (!clean && !customAudioDataUrl) return { durationMs: 700 };
+    if (tag) currentPlayingTag = tag;
 
     const catalog = window.KEMET_CATALOG?.VOICES || [];
     const vp = catalog.find((v) => v.id === voiceId) || catalog[0] || {
@@ -96,12 +185,11 @@
     const playBufferThroughDSP = (audioBuffer) => new Promise((resolve) => {
       const src = ac.createBufferSource();
       src.buffer = audioBuffer;
-      src.playbackRate.value = Math.max(0.75, Math.min(1.28, vp.rate || 1.0));
+      const spd = Math.max(0.7, Math.min(1.45, (vp.rate || 1.0) * (MIX.speed || 1.0)));
+      src.playbackRate.value = spd;
       if (src.detune) src.detune.value = vp.detune || 0;
 
       let node = src;
-
-      // EQ Character Sculpting
       const low = ac.createBiquadFilter();
       low.type = "lowshelf"; low.frequency.value = 260; low.gain.value = vp.lowGain || 0;
       const mid = ac.createBiquadFilter();
@@ -111,7 +199,6 @@
       node.connect(low); low.connect(mid); mid.connect(high);
       node = high;
 
-      // Raspy grit for M04/M05/F06 tough street characters
       if (vp.grit && vp.grit > 0) {
         const shaper = ac.createWaveShaper();
         shaper.curve = makeDistortionCurve(vp.grit);
@@ -119,7 +206,6 @@
         node = shaper;
       }
 
-      // Acoustic Environment Filter
       if (acousticEnv === "phone") {
         const bp = ac.createBiquadFilter();
         bp.type = "bandpass"; bp.frequency.value = 1350; bp.Q.value = 1.9;
@@ -142,17 +228,16 @@
         delay.connect(fb);
         fb.connect(delay);
         delay.connect(wet);
-        wet.connect(masterGain);
+        wet.connect(dialogueBus);
       }
 
-      node.connect(masterGain);
+      node.connect(dialogueBus);
       activeSources.push(src);
       const estMs = Math.max(900, Math.round((audioBuffer.duration / src.playbackRate.value) * 1000));
-      src.onended = () => resolve({ durationMs: estMs });
+      src.onended = () => { if (tag && currentPlayingTag === tag) currentPlayingTag = ""; resolve({ durationMs: estMs }); };
       src.start();
     });
 
-    // 1. Custom Recorded Actor Voice (if user recorded their own voice for this line!)
     if (customAudioDataUrl && customAudioDataUrl.startsWith("data:audio")) {
       try {
         const resp = await fetch(customAudioDataUrl);
@@ -162,7 +247,6 @@
       } catch (_) {}
     }
 
-    // 2. Online Neural Egyptian TTS (/api/tts) + Character DSP
     try {
       const qs = new URLSearchParams({ text: clean.slice(0, 460), lang: vp.tts || "ar-eg-m", rate: "1.0" });
       const res = await fetch(`/api/tts?${qs.toString()}`);
@@ -175,8 +259,7 @@
       }
     } catch (_) {}
 
-    // 3. Offline Fallback (Android/Browser SpeechSynthesis + Lip-Sync Envelope!)
-    const estMs = Math.max(1600, Math.min(7500, clean.length * 78));
+    const estMs = Math.max(1500, Math.min(7200, Math.round((clean.length * 75) / (MIX.speed || 1.0))));
     syntheticTalkUntil = Date.now() + estMs;
     if ("speechSynthesis" in window) {
       return await new Promise((resolve) => {
@@ -184,26 +267,39 @@
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(clean);
           u.lang = "ar-EG";
-          u.rate = Math.max(0.75, Math.min(1.25, vp.rate || 1.0));
+          u.rate = Math.max(0.7, Math.min(1.4, (vp.rate || 1.0) * (MIX.speed || 1.0)));
           u.pitch = Math.max(0.55, Math.min(1.55, 1.0 + (vp.detune || 0) / 500));
+          u.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
           let done = false;
-          const finish = () => { if (!done) { done = true; syntheticTalkUntil = 0; resolve({ durationMs: estMs }); } };
+          const finish = () => {
+            if (!done) {
+              done = true;
+              syntheticTalkUntil = 0;
+              if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+              resolve({ durationMs: estMs });
+            }
+          };
           u.onend = finish;
           u.onerror = finish;
-          setTimeout(finish, estMs + 1400);
+          setTimeout(finish, estMs + 1200);
           window.speechSynthesis.speak(u);
         } catch (_) {
-          setTimeout(() => { syntheticTalkUntil = 0; resolve({ durationMs: estMs }); }, estMs);
+          setTimeout(() => {
+            syntheticTalkUntil = 0;
+            if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+            resolve({ durationMs: estMs });
+          }, estMs);
         }
       });
     }
     await new Promise((r) => setTimeout(r, estMs));
     syntheticTalkUntil = 0;
+    if (tag && currentPlayingTag === tag) currentPlayingTag = "";
     return { durationMs: estMs };
   }
 
   /* =========================================================================
-   * 18 BUILT-IN OFFLINE CINEMA FOLEY SFX (Pure WebAudio Synthesis — 0MB!)
+   * 18 BUILT-IN OFFLINE CINEMA FOLEY SFX
    * ========================================================================= */
   function makeNoise(ac, dur) {
     const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
@@ -227,7 +323,8 @@
       o.frequency.exponentialRampToValueAtTime(28, now + 1.1);
       g.gain.setValueAtTime(0.8, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
-      o.connect(g); g.connect(masterGain);
+      o.connect(g); g.connect(sfxBus);
+      activeSources.push(o);
       o.start(now); o.stop(now + 1.35);
       return;
     }
@@ -241,7 +338,8 @@
       const g = ac.createGain();
       g.gain.setValueAtTime(0.85, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      n.connect(f); f.connect(g); g.connect(masterGain);
+      n.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(n);
       n.start(now);
       return;
     }
@@ -256,7 +354,8 @@
       g.gain.setValueAtTime(0.02, now);
       g.gain.linearRampToValueAtTime(0.65, now + 0.2);
       g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      n.connect(f); f.connect(g); g.connect(masterGain);
+      n.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(n);
       n.start(now);
       return;
     }
@@ -271,7 +370,8 @@
       o.frequency.linearRampToValueAtTime(1020, now + 1.35);
       g.gain.setValueAtTime(0.18, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
-      o.connect(g); g.connect(masterGain);
+      o.connect(g); g.connect(sfxBus);
+      activeSources.push(o);
       o.start(now); o.stop(now + 1.55);
       return;
     }
@@ -285,7 +385,8 @@
         o.frequency.exponentialRampToValueAtTime(34, now + off + 0.14);
         g.gain.setValueAtTime(0.55, now + off);
         g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.16);
-        o.connect(g); g.connect(masterGain);
+        o.connect(g); g.connect(sfxBus);
+        activeSources.push(o);
         o.start(now + off); o.stop(now + off + 0.18);
       });
       return;
@@ -300,7 +401,8 @@
         o.frequency.value = sfxId === "hospital_beep" ? 1040 : 880;
         g.gain.setValueAtTime(0.22, now + off);
         g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.11);
-        o.connect(g); g.connect(masterGain);
+        o.connect(g); g.connect(sfxBus);
+        activeSources.push(o);
         o.start(now + off); o.stop(now + off + 0.12);
       });
       return;
@@ -314,12 +416,12 @@
       o.frequency.exponentialRampToValueAtTime(sfxId === "comedy_boing" ? 560 : 420, now + 0.45);
       g.gain.setValueAtTime(0.28, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-      o.connect(g); g.connect(masterGain);
+      o.connect(g); g.connect(sfxBus);
+      activeSources.push(o);
       o.start(now); o.stop(now + 0.58);
       return;
     }
 
-    // Generic whoosh / shatter / gasp / tick
     const n = makeNoise(ac, 0.35);
     const f = ac.createBiquadFilter();
     f.type = "bandpass";
@@ -328,21 +430,72 @@
     const g = ac.createGain();
     g.gain.setValueAtTime(0.35, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-    n.connect(f); f.connect(g); g.connect(masterGain);
+    n.connect(f); f.connect(g); g.connect(sfxBus);
+    activeSources.push(n);
     n.start(now);
+  }
+
+  /* =========================================================================
+   * LOCATION / ACCESSORY SMART AMBIENT SOUND PREVIEW (Play/Stop!)
+   * ========================================================================= */
+  function previewContextSound(labelText, tag = "") {
+    if (tag && currentPlayingTag === tag) {
+      stopAll();
+      return { playing: false };
+    }
+    stopAll();
+    currentPlayingTag = tag || "ctx_preview";
+    const t = String(labelText || "");
+
+    if (/شرط|بوليس|كمين|سجن|مباحث|كلبشات|لاسلكي/i.test(t)) {
+      playSfx("police_siren");
+    } else if (/مستشف|عمليات|طوارئ|عيادة|طبيب|ممرض|سماعة/i.test(t)) {
+      playSfx("hospital_beep");
+    } else if (/مطر|عاصف|شمسية|رعد|مبلل/i.test(t)) {
+      playSfx("thunder_clap");
+    } else if (/تليفون|موبايل|مكالمة/i.test(t)) {
+      playSfx("phone_ring");
+    } else if (/خناقة|كدمة|جرح|عصا|شوم|أكشن|مطاردة|جراج/i.test(t)) {
+      playSfx("slap_hit");
+    } else if (/صحرا|صعيد|قنا|جبل|واحة|بدوي|معبد|أهرام|غبار/i.test(t)) {
+      playSfx("wind_desert");
+      startMusicMood("saidi_oud");
+    } else if (/رعب|قصر|مهجور|ضباب|مقبرة|عرافة/i.test(t)) {
+      playSfx("heartbeat");
+      startMusicMood("horror_drone");
+    } else if (/بحر|إسكندرية|ميناء|شاطئ|يخت|نيل|مركب/i.test(t)) {
+      playSfx("wind_desert");
+      startMusicMood("romance_strings");
+    } else if (/كاميرا|صحافة|مذيعة|أخبار|استوديو/i.test(t)) {
+      playSfx("camera_shutter");
+    } else if (/قهوة|حارة|سوق|شعبي|ورشة|ميكروباص/i.test(t)) {
+      playSfx("dramatic_boom");
+      startMusicMood("shaabi_beat");
+    } else {
+      playSfx("dramatic_boom");
+    }
+
+    // Auto-clear tag after short preview burst if music isn't looping
+    setTimeout(() => {
+      if (!musicTimer && currentPlayingTag === (tag || "ctx_preview")) currentPlayingTag = "";
+    }, 2200);
+    return { playing: true };
   }
 
   /* =========================================================================
    * 8 DYNAMIC PROCEDURAL EGYPTIAN SOUNDTRACK MOODS (100% OFFLINE!)
    * ========================================================================= */
-  function startMusicMood(mood) {
-    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-    if (!mood || mood === "none") return;
+  function startMusicMood(mood, tag = "") {
+    stopMusic();
+    if (!mood || mood === "none") {
+      if (tag && currentPlayingTag === tag) currentPlayingTag = "";
+      return;
+    }
     const ac = ensureAudio();
+    if (tag) currentPlayingTag = tag;
 
-    // Hijaz / Maqam / Dramatic scales (Hz)
     const SCALES = {
-      saidi_oud: [146.8, 155.6, 185.0, 196.0, 220.0, 233.1, 277.2, 293.7], // Hijaz D
+      saidi_oud: [146.8, 155.6, 185.0, 196.0, 220.0, 233.1, 277.2, 293.7],
       drama_tense: [110.0, 116.5, 130.8, 146.8, 164.8],
       sad_ney: [220.0, 233.1, 261.6, 293.7, 329.6, 293.7],
       action_drums: [73.4, 82.4, 98.0, 110.0],
@@ -367,9 +520,10 @@
       filt.type = "lowpass";
       filt.frequency.value = mood === "horror_drone" ? 260 : 950;
       g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.075, now + 0.08);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.08);
       g.gain.exponentialRampToValueAtTime(0.001, now + intervalMs / 1000);
-      o.connect(filt); filt.connect(g); g.connect(masterGain);
+      o.connect(filt); filt.connect(g); g.connect(musicBus);
+      activeSources.push(o);
       o.start(now); o.stop(now + intervalMs / 1000 + 0.05);
     };
 
@@ -377,18 +531,18 @@
     musicTimer = setInterval(tick, intervalMs);
   }
 
-  function stopMusic() {
-    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-  }
-
   window.KEMET_AUDIO = {
     ensureAudio,
+    setMix,
+    getMix,
     getOutputStream,
     getVoiceEnergy,
     speakCharacterLine,
     playSfx,
+    previewContextSound,
     startMusicMood,
     stopMusic,
     stopAll,
+    getPlayingTag,
   };
 })();

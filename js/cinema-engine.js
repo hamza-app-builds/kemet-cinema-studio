@@ -300,18 +300,22 @@
     }
   }
 
-  function finalizeRecorder(recorder, chunks, filename, onStatus) {
+  function finalizeRecorder(recorder, chunks, filename, onStatus, autoDownload = true) {
     if (!recorder || recorder.state === "inactive") return Promise.resolve({ exported: false });
     return new Promise((resolve) => {
       recorder.onstop = () => {
         const blob = new Blob(chunks, { type: "video/webm" });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        a.click();
-        onStatus?.(`✅ تم تصدير وحفظ الفيديو (${filename}) بنجاح على جهازك!`);
-        resolve({ exported: true, sizeKb: Math.round(blob.size / 1024) });
+        if (autoDownload) {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          a.click();
+          onStatus?.(`✅ تم تصدير وحفظ الفيديو (${filename}) بنجاح على جهازك!`);
+        } else {
+          onStatus?.("✅ جاهز للعرض في مشغل الفيديو الداخلي!");
+        }
+        resolve({ exported: true, blobUrl: url, sizeKb: Math.round(blob.size / 1024) });
       };
       recorder.stop();
     });
@@ -460,7 +464,17 @@
   /* =========================================================================
    * 1) PLAY FULL EPISODE OR SINGLE SCENE (+ DIRECT VIDEO EXPORT!)
    * ========================================================================= */
-  async function playEpisode({ canvas, project, scenesToPlay, onStatus, recordVideo = false }) {
+  async function playEpisode({
+    canvas,
+    project,
+    scenesToPlay,
+    onStatus,
+    onProgress,
+    recordVideo = false,
+    autoDownload = true,
+    showSubtitles = true,
+    transition = "fade_black",
+  }) {
     stopPlayback();
     playing = true;
 
@@ -626,12 +640,21 @@
 
           drawDynamicLight(ctx, activeLight, w, h, tick);
           drawVfx(ctx, activeVfx, w, h, tick);
+          if (tick < 10 && transition === "fade_black") {
+            ctx.fillStyle = `rgba(0,0,0,${(10 - tick) / 10})`;
+            ctx.fillRect(0, 0, w, h);
+          } else if (tick < 7 && transition === "flash_white") {
+            ctx.fillStyle = `rgba(255,255,255,${(7 - tick) / 8})`;
+            ctx.fillRect(0, 0, w, h);
+          }
           drawLetterbox(ctx, w, h, `${sc.title} · ${sc.location || locObj?.nameAr || ""}`, activeShot.toUpperCase());
-          drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, badgeOutfit, w, h, energy);
+          if (showSubtitles) drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, badgeOutfit, w, h, energy);
 
           rafId = requestAnimationFrame(renderFrame);
         };
 
+        const pct = Math.round((((si + (di + 0.5) / Math.max(1, dialogue.length)) / Math.max(1, scenesToPlay.length)) * 90) + 5);
+        onProgress?.(pct, si, di);
         rafId = requestAnimationFrame(renderFrame);
         await window.KEMET_AUDIO?.speakCharacterLine(ln.lineAr, speaker?.voiceId || "M01", activeAcoustic, ln.customAudio || "");
         lineActive = false;
@@ -641,17 +664,20 @@
 
     window.KEMET_AUDIO?.stopMusic();
     if (playing) {
+      onProgress?.(98, scenesToPlay.length - 1, 0);
       onStatus?.("🎞️ تتر النهاية...");
-      await showTitleCard("النهاية — يتبع في الحلقة القادمة", `بطولة: ${chars.map((c) => c.name).join(" · ")}`, 1900, mainLocImg);
+      await showTitleCard("النهاية — يتبع في الحلقة القادمة", `بطولة: ${chars.map((c) => c.name).join(" · ")}`, 1600, mainLocImg);
     }
 
     playing = false;
+    onProgress?.(100, scenesToPlay.length - 1, 0);
     if (recorder) {
       return await finalizeRecorder(
         recorder,
         chunks,
         `kemet-s${project.seasonNumber || 1}-ep${project.episodeNumber || 1}.webm`,
-        onStatus
+        onStatus,
+        autoDownload
       );
     }
     onStatus?.("✅ انتهى عرض الحلقة بنجاح!");
@@ -891,10 +917,56 @@
     ctx.strokeRect(12, 12, w - 24, h - 24);
   }
 
+  /* =========================================================================
+   * 4) LIVE STATIC PREVIEW FRAME (Updates Canvas Instantly on Any Edit!)
+   * ========================================================================= */
+  async function drawStaticPreviewFrame(canvas, project, sceneIdx = 0, showSubtitles = true) {
+    if (!canvas || !project) return;
+    const ratio = project.aspectRatio || "16:9";
+    canvas.width = ratio === "9:16" ? 540 : ratio === "1:1" ? 720 : 960;
+    canvas.height = ratio === "9:16" ? 960 : ratio === "1:1" ? 720 : 540;
+    const w = canvas.width;
+    const h = canvas.height;
+    const ctx = canvas.getContext("2d");
+    initParticles(w, h);
+
+    const sc = (project.scenes || [])[sceneIdx] || (project.scenes || [])[0];
+    const chars = project.characters || [];
+    const luts = window.KEMET_CATALOG?.COLOR_LUTS || [];
+    const lut = luts.find((x) => x.id === (sc?.colorLut || project.colorLut)) || luts[0];
+    const locObj = sc ? getSceneLocationObj(project, sc) : (project.locations || [])[0];
+    const locImg = await loadImageCached(sc?.sceneImage || locObj?.photo || "");
+
+    const ln = sc?.dialogue?.[0] || { charId: chars[0]?.id || "", lineAr: project.tagline || "معاينة المشهد السينمائي الحي", emotion: "" };
+    const speaker = chars.find((c) => c.id === ln.charId) || chars[0];
+    const partner = chars.find((c) => c.id !== speaker?.id) || null;
+    const spImg = await loadImageCached(sc?.wardrobeImages?.[speaker?.id] || speaker?.photo || "");
+    const ptImg = await loadImageCached(partner ? (sc?.wardrobeImages?.[partner.id] || partner.photo || "") : "");
+    const outfitLabel = sc?.outfitOverrides?.[speaker?.id] || speaker?.defaultOutfit || "";
+
+    ctx.save();
+    ctx.filter = lut?.filter || "none";
+    ctx.fillStyle = "#0B1120";
+    ctx.fillRect(0, 0, w, h);
+    drawActorComposite({
+      ctx, shotType: sc?.shotType || "close_up", spImg, ptImg, locImg,
+      speaker, partner, lut, speakZoom: 1.05, panX: 0, speakBobY: 0, energy: 0.25, w, h, elapsed: 1.2,
+    });
+    ctx.restore();
+
+    if (lut?.tint) { ctx.fillStyle = lut.tint; ctx.fillRect(0, 0, w, h); }
+    if (lut?.warm) { ctx.fillStyle = lut.warm; ctx.fillRect(0, 0, w, h); }
+    drawDynamicLight(ctx, sc?.dynamicLight || "none", w, h, 14);
+    drawVfx(ctx, sc?.weatherVfx || "none", w, h, 14);
+    drawLetterbox(ctx, w, h, `${sc?.title || project.seriesTitle} · ${sc?.location || locObj?.nameAr || ""}`, (sc?.shotType || "PREVIEW").toUpperCase());
+    if (showSubtitles) drawSubtitleBar(ctx, speaker?.name, ln.lineAr, ln.emotion, outfitLabel, w, h, 0.28);
+  }
+
   window.KEMET_ENGINE = {
     playEpisode,
     playTrailer,
     renderPosterCanvas,
+    drawStaticPreviewFrame,
     stopPlayback,
     isPlaying: () => playing,
   };

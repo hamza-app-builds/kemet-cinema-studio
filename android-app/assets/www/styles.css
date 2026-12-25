@@ -319,6 +319,76 @@ html, body {
   border-color: #5EEAD4;
 }
 
+/* v2.5 PRO Under-Screen Montage, Audio Mixer & Live Progress Counter */
+.console-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.ctab {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0B1120;
+  color: var(--muted);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.ctab.active {
+  background: linear-gradient(135deg, #D97706, #F59E0B);
+  color: #0B1120;
+  border-color: #FDE68A;
+}
+.mixer-slider-box {
+  background: #0B1120;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px;
+}
+.mixer-slider-box input[type="range"] {
+  width: 100%;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.counter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-weight: 900;
+  font-size: 0.9rem;
+  color: var(--gold-light);
+}
+.timeline-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+.tl-clip {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0D1424;
+  color: var(--text);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.tl-clip.active {
+  border: 2px solid var(--gold);
+  background: rgba(245, 158, 11, 0.16);
+  color: #FDE68A;
+}
+
 @media (max-width: 680px) {
   .brand-sub { display: none; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }

@@ -1,14 +1,14 @@
 /* =========================================================================
- * 🎬 كميت — KEMET Cinema AI Studio Controller v2.0 PRO (js/app.js)
- * 8 Integrated Egyptian AI Series Production Workspaces:
- *   1. autopilot : Single Prompt -> Full Series Auto-Filler + Zero-Touch Auto-Produce Pipeline + Multi-Season/Part Manager
- *   2. cast      : Casting Room (30 Ready Templates + Face Lock DNA + Upload/AI Portrait + 40 Egyptian Voices M01-F20)
- *   3. locations : Location Bible (60 Places × 8 Times × 8 Moods = 3,840+ Filming Locations + Series Location Lock!)
- *   4. wardrobe  : Costume & Accessories Studio (50 Outfits + 35 Accessories/Conditions with FLUX.2 Face Lock!)
- *   5. scenes    : Scenes, Dialogue, 3 VFX Modes (Manual/Auto-AI/Pre-Prompt), 8 Shot Framings, 6 Dynamic Lights + Continuity Checker
- *   6. director  : Live Cinema Monitor + Auto 30s Promo Trailer (M16) + Official HD Poster Studio + Printable Storyboard PDF + 18 SFX
- *   7. prompts   : Master Series Prompt Engine (Generate / Share / Download .kemet-prompt.json / Re-Import & Auto-Produce!)
- *   8. cloudgpu  : Free Cloud GPU Server Connector (Kaggle 32GB / Colab v2.0) + Free Daily AI Video Sites Hub
+ * 🎬 كميت — KEMET Cinema AI Studio Controller v2.5 PRO (js/app.js)
+ * 8 Integrated Egyptian AI Series Production & Post-Production Workspaces:
+ *   1. autopilot : 1-Click Full Production + Live % Counter & Timer -> Opens Built-In Video Player & Editor!
+ *   2. director  : Live Video Player + Under-Screen Director, Montage, Audio Mixing & Mastering EQ, VFX & Poster Console!
+ *   3. cast      : 30 Ready Templates + Face Lock DNA + 40 Egyptian Voices (Play/Stop Audio Preview everywhere!)
+ *   4. locations : 3,840+ Filming Locations + Series Lock + Location Ambient Audio Preview (Play/Stop!)
+ *   5. wardrobe  : 50 Outfits + 35 Accessories (FLUX.2 Face Lock + Accessory Audio Preview Play/Stop!)
+ *   6. scenes    : Alternating Dialogue + 3 VFX Modes + AI Continuity Checker (Play/Stop per line!)
+ *   7. prompts   : Master Series Prompt Engine + Built-In Preview Screen & 30s Promo Video Player inside the screen!
+ *   8. cloudgpu  : Free Cloud GPU Server Connector (Kaggle 32GB / Colab v2.0) + 8 Free AI Video Sites Hub
  * ========================================================================= */
 (function () {
   "use strict";
@@ -17,13 +17,18 @@
   const GPU_KEY = "kemet_cinema_gpu_url_v1";
 
   let ACTIVE_TAB = "autopilot";
+  let DIRECTOR_SUBTAB = "montage"; // montage | mixer | vfx | poster
   let SELECTED_SCENE_IDX = 0;
   let SELECTED_WARDROBE_CHAR = "";
   let SELECTED_WARDROBE_SCENE = 0;
   let SELECTED_LOC_CAT = 0;
   let POSTER_RATIO = "16:9";
+  let SHOW_SUBTITLES = true;
+  let TRANSITION_MODE = "fade_black";
+  let RENDERED_VIDEO_URL = "";
   let LAST_PROMPT_PACK = null;
-  let PIPELINE_STATUS = { active: false, pct: 0, text: "" };
+  let PIPELINE_STATUS = { active: false, pct: 0, elapsedSec: 0, text: "" };
+  let ACTIVE_PREVIEW_TAG = "";
   let PROJECT = loadProject();
 
   function esc(s) {
@@ -43,9 +48,36 @@
     showToast._t = setTimeout(() => el.classList.add("hidden"), 3800);
   }
 
+  function switchTab(tabName) {
+    window.KEMET_ENGINE?.stopPlayback();
+    ACTIVE_PREVIEW_TAG = "";
+    ACTIVE_TAB = tabName;
+    document.querySelectorAll(".stab").forEach((x) => x.classList.toggle("active", x.dataset.tab === ACTIVE_TAB));
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleAudioPreview(tag, startFn) {
+    if (ACTIVE_PREVIEW_TAG === tag) {
+      window.KEMET_AUDIO?.stopAll();
+      ACTIVE_PREVIEW_TAG = "";
+      render();
+      return;
+    }
+    window.KEMET_AUDIO?.stopAll();
+    ACTIVE_PREVIEW_TAG = tag;
+    render();
+    Promise.resolve(startFn()).finally(() => {
+      if (ACTIVE_PREVIEW_TAG === tag && !window.KEMET_AUDIO?.getPlayingTag()) {
+        ACTIVE_PREVIEW_TAG = "";
+        render();
+      }
+    });
+  }
+
   function defaultProject() {
     return {
-      schemaVersion: "2.0-PRO",
+      schemaVersion: "2.5-PRO",
       seriesTitle: "أولاد الصعيد: الثأر والدم",
       tagline: "لما السر القديم يطلع للنور، مفيش حد هيهرب من الحساب!",
       genre: "ملحمة صعيدية تشويقية",
@@ -371,7 +403,7 @@
   }
 
   /* =========================================================================
-   * MASTER SERIES PROMPT PACK BUILDER (Export / Share / Re-Import Zero-Touch!)
+   * MASTER SERIES PROMPT PACK BUILDER
    * ========================================================================= */
   function buildMasterPromptPackage(proj) {
     const cleanCast = (proj.characters || []).map((c) => ({
@@ -394,7 +426,7 @@
       dialogue: (s.dialogue || []).map((d) => ({ charId: d.charId, lineAr: d.lineAr, emotion: d.emotion, acousticEnv: d.acousticEnv })),
     }));
     return {
-      kemetMasterPrompt: "2.0-PRO",
+      kemetMasterPrompt: "2.5-PRO",
       seriesTitle: proj.seriesTitle,
       tagline: proj.tagline,
       genre: proj.genre,
@@ -422,7 +454,7 @@
       return `المشهد ${i + 1}: ${s.title} | 📍 ${s.location} | 🎥 ${s.shotType} | ✨ ${s.weatherVfx}\n${d}`;
     }).join("\n\n");
 
-    return `🎬 برومبت كميت الماستر (KEMET MASTER PROMPT v2.0 PRO)
+    return `🎬 برومبت كميت الماستر (KEMET MASTER PROMPT v2.5 PRO)
 المسلسل: ${proj.seriesTitle} — الموسم ${proj.seasonNumber || 1} — ${proj.episodeTitle}
 النوع: ${proj.genre} | المقاس: ${proj.aspectRatio} | الألوان: ${proj.colorLut}
 
@@ -473,19 +505,35 @@ ${scTxt}`;
   }
 
   /* =========================================================================
-   * ZERO-TOUCH AUTO-PRODUCE PIPELINE (Prompt/JSON -> Cast + Portraits + Locations + Scenes!)
+   * ZERO-TOUCH AUTO-PRODUCE PIPELINE WITH LIVE % COUNTER & ELAPSED TIMER
+   * -> Automatically opens Built-In Video Player & Under-Screen Editor!
    * ========================================================================= */
-  async function runZeroTouchPipeline(rawInput, autoGenImages = true) {
-    const setProg = (pct, text) => {
-      PIPELINE_STATUS = { active: true, pct, text };
+  async function runZeroTouchPipeline(rawInput, autoGenImages = true, openPlayerAfter = true) {
+    const startedAt = Date.now();
+    let timerId = null;
+
+    const updateUiCounter = () => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      PIPELINE_STATUS.elapsedSec = elapsed;
       const bar = document.getElementById("pipeFill");
       const lbl = document.getElementById("pipeLbl");
-      if (bar) bar.style.width = `${pct}%`;
-      if (lbl) lbl.textContent = text;
+      const pctEl = document.getElementById("pipePct");
+      const clkEl = document.getElementById("pipeClock");
+      if (bar) bar.style.width = `${PIPELINE_STATUS.pct}%`;
+      if (lbl) lbl.textContent = PIPELINE_STATUS.text;
+      if (pctEl) pctEl.textContent = `${PIPELINE_STATUS.pct}%`;
+      if (clkEl) clkEl.textContent = `⏱️ ${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
     };
 
+    const setProg = (pct, text) => {
+      PIPELINE_STATUS = { ...PIPELINE_STATUS, active: true, pct, text };
+      updateUiCounter();
+    };
+
+    timerId = setInterval(updateUiCounter, 400);
+
     try {
-      setProg(12, "⚡ المرحلة ١/٥: تحليل البرومبت وتوزيع الشخصيات والأصوات واللوكيشنات...");
+      setProg(12, "⚡ المرحلة ١/٥: تحليل البرومبت وبناء الأبطال والـ ٤٠ صوت واللوكيشنات...");
       let parsedJson = null;
       const trimmed = String(rawInput || "").trim();
       if (trimmed.startsWith("{")) {
@@ -536,11 +584,11 @@ ${scTxt}`;
         }
         saveProject();
 
-        setProg(66, "📍 المرحلة ٣/٥: توليد وتثبيت صور لوكيشنات التصوير (16:9)...");
+        setProg(68, "📍 المرحلة ٣/٥: توليد وتثبيت ديكورات اللوكيشنات (16:9)...");
         for (let i = 0; i < PROJECT.locations.length; i++) {
           const loc = PROJECT.locations[i];
           if (!loc.photo) {
-            setProg(66 + Math.round((i / Math.max(1, PROJECT.locations.length)) * 20), `📍 توليد ديكور لوكيشن: ${loc.nameAr}...`);
+            setProg(68 + Math.round((i / Math.max(1, PROJECT.locations.length)) * 18), `📍 توليد ديكور لوكيشن: ${loc.nameAr}...`);
             const res = await generateCinemaImage({ prompt: loc.promptEn, seed: loc.seed || 771201, width: 896, height: 512, isLocation: true });
             if (res.ok && res.image) loc.photo = res.image;
           }
@@ -548,15 +596,21 @@ ${scTxt}`;
         saveProject();
       }
 
-      setProg(90, "✨ المرحلة ٤/٥: ضبط المؤثرات والكادرات والترابط الدرامي...");
+      setProg(90, "✨ المرحلة ٤/٥: ضبط الكادرات والمؤثرات والمكساج والترابط الدرامي...");
       runContinuityAutoFix(false);
       saveProject();
 
-      setProg(100, "✅ المرحلة ٥/٥: المسلسل جاهز بالكامل للعرض والتصدير والبرومو والبوستر!");
+      setProg(100, `✅ المرحلة ٥/٥: اكتمل إنتاج «${PROJECT.seriesTitle}» في ${Math.max(1, PIPELINE_STATUS.elapsedSec)} ثانية — جاهز في المشغّل!`);
+      clearInterval(timerId);
       PIPELINE_STATUS.active = false;
-      showToast(`🎉 تم إنتاج «${PROJECT.seriesTitle}» بالكامل تلقائيًا! انتقل للإخراج والتصدير أو عدّل أي تفاصيل.`);
-      render();
+      showToast(`🎉 اكتمل إنتاج «${PROJECT.seriesTitle}»! فتحتلك مشغّل الحلقة وأدوات المونتاج والمكساج تحت الشاشة!`);
+      if (openPlayerAfter) {
+        switchTab("director");
+      } else {
+        render();
+      }
     } catch (err) {
+      clearInterval(timerId);
       PIPELINE_STATUS.active = false;
       showToast(`⚠️ حدث خطأ أثناء الإنتاج التلقائي: ${err.message || err}`);
       render();
@@ -600,12 +654,9 @@ ${scTxt}`;
       if (!s.locationId && defLoc) { s.locationId = defLoc.id; if (!s.location) s.location = defLoc.nameAr; }
     });
     saveProject();
-    if (notify) { showToast("✅ تم إصلاح الترابط الدرامي (توحيد اللوكيشن وفصل الأصوات المكررة) تلقائيًا!"); render(); }
+    if (notify) { showToast("✅ تم إصلاح الترابط الدرامي تلقائيًا!"); render(); }
   }
 
-  /* =========================================================================
-   * COMPRESS UPLOADED IMAGE FOR 4GB TABLET RAM SAFETY
-   * ========================================================================= */
   function compressImageFile(file, maxW = 720) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -627,9 +678,6 @@ ${scTxt}`;
     });
   }
 
-  /* =========================================================================
-   * PRINTABLE STORYBOARD SCRIPT (A4 PDF / Print Dialog)
-   * ========================================================================= */
   function printStoryboardPdf() {
     const win = window.open("", "_blank");
     if (!win) { showToast("⚠️ اسمح بفتح النوافذ المنبثقة لطباعة سيناريو الإخراج PDF."); return; }
@@ -645,9 +693,6 @@ ${scTxt}`;
         <div style="display:flex;justify-content:space-between;background:#f8fafc;padding:6px 10px;border-radius:8px;margin-bottom:8px">
           <strong>${idx + 1}. ${esc(s.title)}</strong>
           <span>📍 ${esc(s.location)} · ⏰ ${esc(s.timeOfDay)} · 🎥 ${esc(s.shotType)}</span>
-        </div>
-        <div style="font-size:12px;color:#334155;margin-bottom:8px">
-          👗 الملابس: ${Object.entries(s.outfitOverrides || {}).map(([cid, o]) => `${PROJECT.characters.find((x) => x.id === cid)?.name || cid}: ${o}`).join(" | ") || "اللبس الأساسي"}
         </div>
         ${(s.dialogue || []).map((d) => {
           const sp = PROJECT.characters.find((x) => x.id === d.charId);
@@ -670,13 +715,12 @@ ${scTxt}`;
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">${castRows}</div>
       <h3>📝 مشاهد الإخراج والستوري بورد (${PROJECT.scenes.length})</h3>
       ${sceneBlocks}
-      <div style="text-align:center;color:#64748b;font-size:12px;margin-top:20px">🏺 إنتاج استوديو كميت للسينما بالذكاء الصناعي — KEMET Cinema AI v2.0 PRO</div>
       </body></html>`);
     win.document.close();
   }
 
   /* =========================================================================
-   * TAB 1: ⚡ المخرج الآلي + الإنتاج الأوتوماتيك + المواسم والأجزاء
+   * TAB 1: ⚡ المخرج الآلي + الإنتاج بضغطة زر + عداد التقدم والوقت
    * ========================================================================= */
   function renderAutopilotTab() {
     const tpls = window.KEMET_CATALOG?.AUTO_SERIES_TEMPLATES || [];
@@ -686,35 +730,42 @@ ${scTxt}`;
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
-            <span class="badge badge-gold">⚡ KEMET v2.0 PRO · ZERO-TOUCH PIPELINE</span>
-            <h2 style="margin:6px 0 4px">المخرج الآلي — من برومبت واحد لمسلسل وأجزاء كاملة بدون تدخل!</h2>
-            <p class="muted" style="margin:0">اكتب فكرة المسلسل أو الصق <strong>برومبت ماستر جاهز</strong> واضغط «إنتاج أوتوماتيك كامل» — والذكاء الصناعي هيوزّع الأبطال والـ ٤٠ صوت واللوكيشنات والملابس والمشاهد والمؤثرات أوتوماتيك!</p>
+            <span class="badge badge-gold">⚡ KEMET v2.5 PRO · 1-CLICK AUTO-PRODUCTION</span>
+            <h2 style="margin:6px 0 4px">حط البرومبت الكامل واضغط زر واحد — الإنتاج يبدأ بعداد التقدم ويفتحلك الحلقة في المشغّل!</h2>
+            <p class="muted" style="margin:0">الصق فكرة أو برومبت ماستر كامل ← اضغط «🚀 ابدأ الإنتاج الآن» ← تابع عداد النسبة والوقت ← هتتفتحلك الحلقة فورًا داخل مشغّل الفيديو ومعاها كل أدوات المونتاج والمكساج تحت الشاشة!</p>
           </div>
           <span class="badge badge-teal">الموسم ${PROJECT.seasonNumber || 1} · الحلقة ${PROJECT.episodeNumber || 1}</span>
         </div>
 
-        <label class="field-label">✍️ فكرة المسلسل أو الصق برومبت ماستر جاهز (نص أو JSON)</label>
-        <textarea id="autoPromptInp" class="txt" rows="3" placeholder="مثال: مسلسل صعيدي تشويقي في قنا عن شاب راجع بعد ١٠ سنين يكشف سر قتل أخوه وسط دوار العمدة ومكالمات ليلية في القاهرة...">${esc(PROJECT.tagline || "")}</textarea>
+        <label class="field-label">✍️ البرومبت الكامل للمسلسل (نص عربي أو حزمة JSON جاهزة)</label>
+        <textarea id="autoPromptInp" class="txt" rows="3" placeholder="اكتب فكرة المسلسل أو الصق برومبت ماستر كامل هنا...">${esc(PROJECT.tagline || "")}</textarea>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-          <button type="button" class="btn btn-gold" id="runZeroTouchBtn">🚀 إنتاج أوتوماتيك كامل (شخصيات + صور + لوكيشنات + مشاهد!)</button>
-          <button type="button" class="btn btn-teal" id="runAutoSeriesBtn">⚡ بناء السيناريو والبيانات فقط (سريع / أوفلاين)</button>
+          <button type="button" class="btn btn-gold" id="runZeroTouchBtn">🚀 ابدأ الإنتاج الآن بضغطة زر (صور + لوكيشنات + فتح المشغّل!)</button>
+          <button type="button" class="btn btn-teal" id="runAutoSeriesBtn">⚡ إنتاج سريع بدون توليد صور وفتح المشغّل (أوفلاين)</button>
+          <button type="button" class="btn btn-outline" id="openDirectorNowBtn">🎬 افتح مشغّل الحلقة والمونتاج الآن</button>
           <label class="btn btn-outline" style="cursor:pointer">
-            📥 استيراد برومبت ماستر (.json) وتشغيله فورًا
+            📥 استيراد برومبت (.json) وإنتاج فوري
             <input type="file" id="importMasterPromptInp" accept=".json" hidden />
           </label>
         </div>
 
-        <div style="margin-top:10px">
+        <div class="sub-box" style="margin-top:12px">
+          <div class="counter-row">
+            <span id="pipeLbl">${esc(PIPELINE_STATUS.text || "⏳ عداد الإنتاج جاهز — اضغط «🚀 ابدأ الإنتاج الآن» لبدء التوليد التلقائي")}</span>
+            <span style="display:flex;gap:10px">
+              <span id="pipePct" class="badge badge-gold">${PIPELINE_STATUS.pct || 0}%</span>
+              <span id="pipeClock" class="badge badge-teal">⏱️ 00:${String(PIPELINE_STATUS.elapsedSec || 0).padStart(2, "0")}</span>
+            </span>
+          </div>
           <div class="progress-track"><div id="pipeFill" class="progress-fill" style="width:${PIPELINE_STATUS.pct || 0}%"></div></div>
-          <div id="pipeLbl" class="muted" style="font-size:0.82rem">${esc(PIPELINE_STATUS.text || "💡 جاهز — اختار قالب سريع تحت أو اكتب فكرتك واضغط إنتاج أوتوماتيك!")}</div>
         </div>
 
         <div class="field-label" style="margin-top:12px">🎯 ٨ قوالب مسلسلات مصرية جاهزة بضغطة زر:</div>
         <div class="grid-4">
           ${tpls.map((t, i) => `
             <button type="button" class="sfx-btn auto-tpl-btn" data-idx="${i}">
-              <div style="font-size:1.1rem">${t.ico} ${esc(t.title)}</div>
+              <div style="font-size:1.05rem">${t.ico} ${esc(t.title)}</div>
               <div class="muted" style="font-size:0.74rem;margin-top:3px">${esc(t.prompt.slice(0, 62))}...</div>
             </button>
           `).join("")}
@@ -725,11 +776,11 @@ ${scTxt}`;
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <div>
             <h3 style="margin:0">🏆 مدير الأجزاء (المواسم) والحلقات — بنفس الأبطال واللوكيشنات!</h3>
-            <p class="muted" style="margin:3px 0 0">اعمل الجزء الأول والتاني والتالت وحلقات متتالية بدون ما ملامح أو أصوات أو لوكيشن المسلسل يتغيروا!</p>
+            <p class="muted" style="margin:3px 0 0">ولّد الحلقة التالية أو الجزء الثاني والثالث بدون تغيير الأبطال أو أصواتهم أو ديكوراتهم!</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-teal btn-sm" id="genNextEpAutoBtn">➕ ولّد الحلقة ${(PROJECT.episodeNumber || 1) + 1} (نفس الموسم)</button>
-            <button type="button" class="btn btn-gold btn-sm" id="genNextSeasonBtn">🏆 أنشئ الجزء ${(PROJECT.seasonNumber || 1) + 1} (الموسم ${(PROJECT.seasonNumber || 1) + 1}) بنفس الأبطال!</button>
+            <button type="button" class="btn btn-teal btn-sm" id="genNextEpAutoBtn">➕ ولّد الحلقة ${(PROJECT.episodeNumber || 1) + 1}</button>
+            <button type="button" class="btn btn-gold btn-sm" id="genNextSeasonBtn">🏆 أنشئ الجزء ${(PROJECT.seasonNumber || 1) + 1} (الموسم ${(PROJECT.seasonNumber || 1) + 1})</button>
           </div>
         </div>
         ${archived.length ? `
@@ -738,11 +789,11 @@ ${scTxt}`;
               <button type="button" class="btn btn-outline btn-sm load-arch-ep" data-idx="${idx}">🎞️ ج${ep.seasonNumber || 1}·ح${ep.episodeNumber}: ${esc((ep.episodeTitle || "").slice(0, 24))}</button>
             `).join("")}
           </div>
-        ` : `<div class="muted" style="margin-top:8px;font-size:0.82rem">📌 كل حلقة أو جزء جديد بتعمله بيتحفظ أوتوماتيك في الأرشيف عشان ترجعله في أي وقت.</div>`}
+        ` : ""}
       </section>
 
       <section class="card">
-        <h3 style="margin:0 0 10px">📺 بيانات المسلسل الحالية (مُعبّأة تلقائيًا وقابلة للتعديل)</h3>
+        <h3 style="margin:0 0 10px">📺 بيانات المسلسل الحالية</h3>
         <div class="grid-3">
           <div>
             <label class="field-label">اسم المسلسل</label>
@@ -769,56 +820,317 @@ ${scTxt}`;
             </select>
           </div>
           <div>
-            <label class="field-label">جملة البرومو / الوصف (Tagline)</label>
+            <label class="field-label">جملة البرومو (Tagline)</label>
             <input class="inp" id="pTagline" value="${esc(PROJECT.tagline)}" />
           </div>
-        </div>
-        <div class="grid-4" style="margin-top:12px">
-          <div class="sub-box"><strong>👥 الأبطال:</strong> ${PROJECT.characters.length} ممثلين (${PROJECT.characters.filter((c) => c.photo).length} بصورة)</div>
-          <div class="sub-box"><strong>📍 اللوكيشنات:</strong> ${PROJECT.locations.length} (${PROJECT.locations.filter((l) => l.locked).length} مثبّت 🔒)</div>
-          <div class="sub-box"><strong>📝 المشاهد:</strong> ${PROJECT.scenes.length} مشاهد</div>
-          <div class="sub-box"><strong>🗣️ الأصوات:</strong> ٤٠ صوت مصري جاهز!</div>
         </div>
       </section>
     `;
   }
 
   /* =========================================================================
-   * TAB 2: 👥 الأبطال (٣٠ قالب جاهز + ٤٠ صوت مصري مرقّم M01–F20)
+   * TAB 2: 🎬 مشغّل الفيديو الداخلي + لوحة الإخراج والمونتاج والمكساج تحت الشاشة!
+   * ========================================================================= */
+  function renderDirectorTab() {
+    if (SELECTED_SCENE_IDX >= PROJECT.scenes.length) SELECTED_SCENE_IDX = 0;
+    const sc = PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0];
+    const cats = window.KEMET_CATALOG;
+    const mix = window.KEMET_AUDIO?.getMix() || { dialogueVol: 1, musicVol: 0.45, sfxVol: 0.9, bassDb: 2, midDb: 0, trebleDb: 1, compressorOn: true, speed: 1 };
+
+    return `
+      <section class="card card-gold">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div>
+            <span class="badge badge-gold">🎬 مشغّل الحلقة الداخلي + استوديو المونتاج والمكساج تحت الشاشة</span>
+            <h2 style="margin:4px 0 0">${esc(PROJECT.seriesTitle)} — ${esc(PROJECT.episodeTitle)}</h2>
+          </div>
+          <div id="directorStatus" class="pill">جاهز للعرض والتعديل المباشر</div>
+        </div>
+
+        <div class="cinema-monitor-wrap">
+          <canvas id="cinemaCanvas" class="cinema-canvas" width="960" height="540"></canvas>
+          <div style="margin-top:8px">
+            <div class="counter-row" style="font-size:0.8rem">
+              <span>🎞️ شريط تقدم العرض الحي</span>
+              <span id="playProgPct">0%</span>
+            </div>
+            <div class="progress-track" style="height:8px"><div id="playProgFill" class="progress-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-bottom:10px">
+          <button type="button" class="btn btn-gold" id="playFullEpBtn">▶️ تشغيل الحلقة كاملة</button>
+          <button type="button" class="btn btn-teal" id="playCurScBtn">🎬 تشغيل المشهد الحالي</button>
+          <button type="button" class="btn btn-danger" id="stopPlayBtn">⏹️ إيقاف</button>
+          <button type="button" class="btn btn-teal" id="renderToVideoElBtn">🎞️ رندر داخل مشغّل فيديو (MP4/WebM)</button>
+          <button type="button" class="btn btn-gold" id="exportVidBtn">🎥 حفظ فيديو الحلقة على الجهاز</button>
+          <button type="button" class="btn btn-outline btn-sm" id="playTrailerBtn">🔥 تشغيل برومو ٣٠ ثانية (M16)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="exportTrailerBtn">📹 حفظ البرومو فيديو</button>
+        </div>
+
+        ${RENDERED_VIDEO_URL ? `
+          <div class="sub-box" style="margin-bottom:12px;border-color:#14B8A6">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+              <strong>✅ تم رندر الحلقة بنجاح — مشغّل الفيديو المدمج جاهز للمعاينة والتحميل:</strong>
+              <a class="btn btn-gold btn-sm" href="${RENDERED_VIDEO_URL}" download="kemet-s${PROJECT.seasonNumber || 1}-ep${PROJECT.episodeNumber || 1}.webm">⬇️ تحميل الفيديو الآن</a>
+            </div>
+            <video id="renderedEpisodeVideo" controls style="width:100%;max-height:360px;border-radius:10px;background:#000" src="${RENDERED_VIDEO_URL}"></video>
+          </div>
+        ` : ""}
+
+        <!-- PRO POST-PRODUCTION CONSOLE DIRECTLY UNDER THE SCREEN -->
+        <div class="sub-box" style="border:1px solid var(--gold)">
+          <div class="console-tabs">
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "montage" ? "active" : ""} dir-sub-btn" data-sub="montage">🎞️ المونتاج والقص وتعديل المشهد</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "mixer" ? "active" : ""} dir-sub-btn" data-sub="mixer">🎛️ المكساج والهندسة الصوتية</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "vfx" ? "active" : ""} dir-sub-btn" data-sub="vfx">✨ المؤثرات البصرية والصوتية والسمعية</button>
+            <button type="button" class="ctab ${DIRECTOR_SUBTAB === "poster" ? "active" : ""} dir-sub-btn" data-sub="poster">🖼️ البوستر HD والقوالب والسيناريو PDF</button>
+          </div>
+
+          ${DIRECTOR_SUBTAB === "montage" && sc ? `
+            <div>
+              <div class="field-label" style="margin-top:0">🎞️ خط الزمن (Timeline) — اضغط أي مشهد للمعاينة والتعديل الفوري فوق على الشاشة:</div>
+              <div class="timeline-strip">
+                ${PROJECT.scenes.map((s, i) => `
+                  <button type="button" class="tl-clip ${i === SELECTED_SCENE_IDX ? "active" : ""} dir-sel-sc" data-idx="${i}">
+                    🎬 ${i + 1}. ${esc(s.title.slice(0, 22))} (${(s.dialogue || []).length} جمل)
+                  </button>
+                `).join("")}
+              </div>
+
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px">
+                <button type="button" class="btn btn-outline btn-sm" id="tlMoveUpBtn">⬆️ تقديم المشهد</button>
+                <button type="button" class="btn btn-outline btn-sm" id="tlMoveDnBtn">⬇️ تأخير المشهد</button>
+                <button type="button" class="btn btn-teal btn-sm" id="tlDupBtn">✂️ نسخ المشهد</button>
+                <button type="button" class="btn btn-outline btn-sm" id="tlAddBtn">➕ إضافة مشهد جديد</button>
+                ${PROJECT.scenes.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="tlDelBtn">🗑️ قص وحذف المشهد</button>` : ""}
+                <button type="button" class="btn btn-outline btn-sm" id="toggleSubBtn">${SHOW_SUBTITLES ? "💬 الترجمة ظاهرة ✓" : "💬 الترجمة مخفية"}</button>
+              </div>
+
+              <div class="grid-4">
+                <div>
+                  <label class="field-label">🎬 الكادر السينمائي (٨ كادرات)</label>
+                  <select class="sel dir-sc-live" data-k="shotType">
+                    ${cats.SHOT_TYPES.map((st) => `<option value="${st.id}" ${sc.shotType === st.id ? "selected" : ""}>${esc(st.name)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">🎥 حركة الكاميرا</label>
+                  <select class="sel dir-sc-live" data-k="cameraMove">
+                    ${cats.CAMERA_MOVES.map((m) => `<option value="${m.id}" ${sc.cameraMove === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">📍 لوكيشن المشهد</label>
+                  <select class="sel dir-sc-live" data-k="locationId">
+                    <option value="">-- حر --</option>
+                    ${PROJECT.locations.map((l) => `<option value="${l.id}" ${sc.locationId === l.id ? "selected" : ""}>${l.locked ? "🔒 " : ""}${esc(l.nameAr)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">⚡ الانتقال بين اللقطات (Transition)</label>
+                  <select class="sel" id="transSel">
+                    <option value="fade_black" ${TRANSITION_MODE === "fade_black" ? "selected" : ""}>🌑 تلاشي سينمائي ناعم (Fade)</option>
+                    <option value="cut" ${TRANSITION_MODE === "cut" ? "selected" : ""}>✂️ قطع حاد سريع (Hard Cut)</option>
+                    <option value="flash_white" ${TRANSITION_MODE === "flash_white" ? "selected" : ""}>⚡ فلاش أكشن (Flash Cut)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-label" style="margin-top:12px">🗣️ تعديل حوار وأصوات المشهد الحالي مباشرة تحت الشاشة (مع تشغيل/إيقاف فوري):</div>
+              ${(sc.dialogue || []).map((ln, di) => {
+                const tag = `dir_line_${SELECTED_SCENE_IDX}_${di}`;
+                const isPl = ACTIVE_PREVIEW_TAG === tag;
+                return `
+                <div class="dial-row">
+                  <div class="grid-3" style="margin-bottom:5px">
+                    <select class="sel dir-dial-live" data-di="${di}" data-k="charId">
+                      ${PROJECT.characters.map((c) => `<option value="${c.id}" ${ln.charId === c.id ? "selected" : ""}>${esc(c.name)} (${esc(c.voiceId)})</option>`).join("")}
+                    </select>
+                    <input class="inp dir-dial-live" data-di="${di}" data-k="emotion" value="${esc(ln.emotion || "")}" placeholder="المشاعر" />
+                    <div style="display:flex;gap:5px">
+                      <button type="button" class="btn ${isPl ? "btn-danger" : "btn-teal"} btn-sm dir-play-line" data-di="${di}" style="flex:1">${isPl ? "⏹️ إيقاف" : "▶️ اسمع"}</button>
+                      ${sc.dialogue.length > 1 ? `<button type="button" class="btn btn-danger btn-sm dir-del-line" data-di="${di}">🗑️</button>` : ""}
+                    </div>
+                  </div>
+                  <input class="inp dir-dial-live" data-di="${di}" data-k="lineAr" value="${esc(ln.lineAr)}" />
+                </div>`;
+              }).join("")}
+            </div>
+          ` : ""}
+
+          ${DIRECTOR_SUBTAB === "mixer" ? `
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+                <strong>🎛️ لوحة المكساج والهندسة الصوتية الاحترافية (Audio Mastering Console — حي فوري!)</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-teal btn-sm" id="testMixBtn">▶️ تجربة الميكس الآن</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="stopMixBtn">⏹️ إيقاف كل الأصوات</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="resetMixBtn">↩️ ضبط افتراضي</button>
+                </div>
+              </div>
+
+              <div class="grid-3">
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>🎙️ مستوى صوت الحوار</span><span id="vDialLbl">${Math.round(mix.dialogueVol * 100)}%</span></div>
+                  <input type="range" id="slDialVol" min="0" max="150" value="${Math.round(mix.dialogueVol * 100)}" />
+                </div>
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>🎵 مستوى الموسيقى التصويرية</span><span id="vMusLbl">${Math.round(mix.musicVol * 100)}%</span></div>
+                  <input type="range" id="slMusVol" min="0" max="100" value="${Math.round(mix.musicVol * 100)}" />
+                </div>
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>🔊 مستوى المؤثرات (SFX)</span><span id="vSfxLbl">${Math.round(mix.sfxVol * 100)}%</span></div>
+                  <input type="range" id="slSfxVol" min="0" max="150" value="${Math.round(mix.sfxVol * 100)}" />
+                </div>
+              </div>
+
+              <div class="grid-4" style="margin-top:10px">
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>🎚️ Bass (عمق الصوت)</span><span id="vBassLbl">${mix.bassDb} dB</span></div>
+                  <input type="range" id="slBass" min="-12" max="12" value="${mix.bassDb}" />
+                </div>
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>🎚️ Mid (وضوح الكلام)</span><span id="vMidLbl">${mix.midDb} dB</span></div>
+                  <input type="range" id="slMid" min="-12" max="12" value="${mix.midDb}" />
+                </div>
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>🎚️ Treble (حدة وصفاء)</span><span id="vTrebLbl">${mix.trebleDb} dB</span></div>
+                  <input type="range" id="slTreble" min="-12" max="12" value="${mix.trebleDb}" />
+                </div>
+                <div class="mixer-slider-box">
+                  <div class="counter-row" style="font-size:0.82rem"><span>⏱️ سرعة الإيقاع</span><span id="vSpdLbl">${mix.speed}x</span></div>
+                  <input type="range" id="slSpeed" min="75" max="130" value="${Math.round((mix.speed || 1) * 100)}" />
+                </div>
+              </div>
+
+              <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="btn ${mix.compressorOn ? "btn-gold" : "btn-outline"} btn-sm" id="toggleCompBtn">
+                  ${mix.compressorOn ? "⚡ ضاغط السينما والماسترنج (Compressor: شغال ✓)" : "⚡ ضاغط السينما (مغلق)"}
+                </button>
+                <span class="muted" style="font-size:0.8rem">💡 كل تعديل هنا بيتطبق حي ومباشر أثناء التشغيل وأثناء تسجيل وتصدير الفيديو!</span>
+              </div>
+            </div>
+          ` : ""}
+
+          ${DIRECTOR_SUBTAB === "vfx" && sc ? `
+            <div>
+              <div class="vfx-mode-row" style="margin-bottom:10px">
+                <button type="button" class="vfx-pill ${sc.vfxMode === "manual" ? "active" : ""} dir-vfxmode" data-m="manual">✋ مؤثرات يدوية</button>
+                <button type="button" class="vfx-pill ${sc.vfxMode === "auto_ai" ? "active" : ""} dir-vfxmode" data-m="auto_ai">🤖 ذكاء صناعي تلقائي حسب الحوار</button>
+                <button type="button" class="vfx-pill ${sc.vfxMode === "pre_prompt" ? "active" : ""} dir-vfxmode" data-m="pre_prompt">📜 من البرومبت المسبق</button>
+              </div>
+              <div class="grid-3">
+                <div>
+                  <label class="field-label">✨ مؤثر الجو (VFX)</label>
+                  <select class="sel dir-sc-live" data-k="weatherVfx">
+                    ${cats.WEATHER_VFX.map((v) => `<option value="${v.id}" ${sc.weatherVfx === v.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">💡 الإضاءة الديناميكية (٦ أنماط)</label>
+                  <select class="sel dir-sc-live" data-k="dynamicLight">
+                    ${cats.DYNAMIC_LIGHTS.map((dl) => `<option value="${dl.id}" ${(sc.dynamicLight || "none") === dl.id ? "selected" : ""}>${esc(dl.name)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">🎨 فلتر الألوان السينمائي (LUT)</label>
+                  <select class="sel dir-sc-live" data-k="colorLut">
+                    ${cats.COLOR_LUTS.map((l) => `<option value="${l.id}" ${sc.colorLut === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-label" style="margin-top:12px">🔊 لوحة المؤثرات الصوتية الفورية (اضغط تشغيل — واضغط تاني أو ⏹️ للإيقاف):</div>
+              <div class="grid-4">
+                ${cats.SFX_LIST.filter((x) => x.id !== "none").map((s) => {
+                  const tag = `sfx_${s.id}`;
+                  const isPl = ACTIVE_PREVIEW_TAG === tag;
+                  return `<button type="button" class="sfx-btn play-sfx-btn" data-id="${s.id}" style="${isPl ? "border-color:#EF4444;background:#450A0A" : ""}">${isPl ? "⏹️ إيقاف" : `▶️ ${s.ico}`} ${esc(s.name)}</button>`;
+                }).join("")}
+              </div>
+
+              <div class="field-label" style="margin-top:12px">🎵 الموسيقى التصويرية (٨ مودات مصرية — تشغيل / إيقاف):</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${cats.MUSIC_MOODS.filter((m) => m.id !== "none").map((m) => {
+                  const tag = `mus_${m.id}`;
+                  const isPl = ACTIVE_PREVIEW_TAG === tag;
+                  return `<button type="button" class="btn ${isPl ? "btn-danger" : "btn-outline"} btn-sm test-music-btn" data-id="${m.id}">${isPl ? "⏹️ إيقاف" : "▶️"} ${esc(m.name)}</button>`;
+                }).join("")}
+              </div>
+            </div>
+          ` : ""}
+
+          ${DIRECTOR_SUBTAB === "poster" ? `
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <strong>🖼️ مصمّم بوستر المسلسل الرسمي HD + طباعة سيناريو الإخراج A4 PDF</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-sm ${POSTER_RATIO === "16:9" ? "btn-gold" : "btn-outline"} poster-ratio-btn" data-r="16:9">📺 16:9</button>
+                  <button type="button" class="btn btn-sm ${POSTER_RATIO === "9:16" ? "btn-gold" : "btn-outline"} poster-ratio-btn" data-r="9:16">📱 9:16</button>
+                  <button type="button" class="btn btn-teal btn-sm" id="renderPosterBtn">✨ تحديث البوستر</button>
+                  <button type="button" class="btn btn-gold btn-sm" id="dlPosterBtn">⬇️ تحميل PNG</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="printStoryboardBtn">📄 طباعة سيناريو PDF</button>
+                </div>
+              </div>
+              <canvas id="posterCanvas" class="poster-canvas" width="1280" height="720"></canvas>
+
+              <div class="field-label" style="margin-top:12px">🎛️ ١٢ نموذج إخراج سينمائي جاهز بضغطة زر:</div>
+              <div class="grid-4">
+                ${cats.DIRECTOR_PRESETS.map((p) => `
+                  <button type="button" class="sfx-btn apply-preset-btn" data-id="${p.id}" style="${PROJECT.directorPreset === p.id ? "border-color:#F59E0B" : ""}">
+                    <div>${p.ico} ${esc(p.name)}</div>
+                    <div class="muted" style="font-size:0.7rem">${esc(p.desc)}</div>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      </section>
+    `;
+  }
+
+  /* =========================================================================
+   * TAB 3: 👥 الأبطال (٣٠ قالب جاهز + ٤٠ صوت مصري مع تشغيل/إيقاف لكل صوت!)
    * ========================================================================= */
   function renderCastTab() {
     const voices = window.KEMET_CATALOG?.VOICES || [];
     const templates = window.KEMET_CATALOG?.CAST_TEMPLATES || [];
     const maleV = voices.filter((v) => v.gender === "male");
     const femaleV = voices.filter((v) => v.gender === "female");
+    const tplPlaying = ACTIVE_PREVIEW_TAG === "cast_tpl_preview";
 
     return `
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
-            <span class="badge badge-gold">🔒 CHARACTER LOCK + 40 EGYPTIAN VOICES</span>
-            <h2 style="margin:5px 0 3px">غرفة الأبطال والـ ٤٠ صوت مصري مرقّمين (٢٠ رجال M01–M20 · ٢٠ حريم F01–F20)</h2>
-            <p class="muted" style="margin:0">أضف أبطال من ٣٠ قالب جاهز أو ارفع صورهم، وثبّت ملامحهم وأصواتهم في كل الحلقات والأجزاء!</p>
+            <span class="badge badge-gold">🔒 CHARACTER LOCK + 40 EGYPTIAN VOICES (PLAY / STOP)</span>
+            <h2 style="margin:5px 0 3px">غرفة الأبطال والـ ٤٠ صوت مصري (معاينة تشغيل/إيقاف لكل قالب وكل شخصية!)</h2>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-gold btn-sm" id="batchCastGenBtn">🎨 ولّد صور كل الأبطال بـ AI</button>
-            <button type="button" class="btn btn-teal btn-sm" id="addCharBtn">➕ شخصية جديدة فارغة</button>
+            <button type="button" class="btn btn-teal btn-sm" id="addCharBtn">➕ شخصية فارغة</button>
           </div>
         </div>
 
         <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:10px">
           <div style="flex:1;min-width:240px">
-            <label class="field-label">⚡ إضافة سريعة من ٣٠ قالب شخصية مصرية جاهزة:</label>
+            <label class="field-label">⚡ ٣٠ قالب شخصية مصرية جاهزة (اسمع صوت القالب قبل الإضافة!):</label>
             <select class="sel" id="castTplSel">
               ${templates.map((t, i) => `<option value="${i}">${t.gender === "male" ? "👨" : "👩"} ${esc(t.name)} — ${esc(t.role)} (${t.voiceId})</option>`).join("")}
             </select>
           </div>
-          <button type="button" class="btn btn-gold" id="addFromTplBtn">➕ أضف القالب للأبطال فورًا</button>
+          <button type="button" class="btn ${tplPlaying ? "btn-danger" : "btn-teal"}" id="previewTplVoiceBtn">${tplPlaying ? "⏹️ إيقاف الصوت" : "▶️ اسمع صوت القالب"}</button>
+          <button type="button" class="btn btn-gold" id="addFromTplBtn">➕ أضف للأبطال</button>
         </div>
       </section>
 
       <div class="grid-2">
-        ${PROJECT.characters.map((ch, idx) => `
+        ${PROJECT.characters.map((ch, idx) => {
+          const vTag = `char_voice_${idx}`;
+          const isPl = ACTIVE_PREVIEW_TAG === vTag;
+          return `
           <article class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <span class="badge badge-gold">🔒 بطل #${idx + 1} · Seed: ${ch.seed}</span>
@@ -869,7 +1181,7 @@ ${scTxt}`;
               </div>
             </div>
 
-            <label class="field-label">🎙️ الصوت المصري المثبّت (٤٠ صوت مرقّم M01–M20 و F01–F20)</label>
+            <label class="field-label">🎙️ الصوت المصري المثبّت (٤٠ صوت M01–F20)</label>
             <div style="display:flex;gap:6px">
               <select class="sel char-field" data-idx="${idx}" data-k="voiceId" style="flex:1">
                 <optgroup label="👨 ٢٠ صوت مصري رجال (M01 – M20)">
@@ -879,7 +1191,7 @@ ${scTxt}`;
                   ${femaleV.map((v) => `<option value="${v.id}" ${ch.voiceId === v.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}
                 </optgroup>
               </select>
-              <button type="button" class="btn btn-teal btn-sm test-voice-btn" data-idx="${idx}">🔊 اسمع</button>
+              <button type="button" class="btn ${isPl ? "btn-danger" : "btn-teal"} btn-sm test-voice-btn" data-idx="${idx}">${isPl ? "⏹️ إيقاف" : "▶️ اسمع"}</button>
             </div>
 
             <label class="field-label">👗 اللبس الأساسي</label>
@@ -887,14 +1199,14 @@ ${scTxt}`;
 
             <label class="field-label">🧬 بصمة الملامح المثبّتة (Visual DNA)</label>
             <textarea class="txt ltr char-field" rows="2" data-idx="${idx}" data-k="visualDnaEn">${esc(ch.visualDnaEn)}</textarea>
-          </article>
-        `).join("")}
+          </article>`;
+        }).join("")}
       </div>
     `;
   }
 
   /* =========================================================================
-   * TAB 3: 📍 اللوكيشنات (٣,٨٤٠+ موقع تصوير + تثبيت الديكور طول المسلسل!)
+   * TAB 4: 📍 اللوكيشنات (٣,٨٤٠+ موقع + معاينة صوت وأجواء كل لوكيشن تشغيل/إيقاف!)
    * ========================================================================= */
   function renderLocationsTab() {
     const cats = window.KEMET_CATALOG?.LOCATION_CATEGORIES || [];
@@ -902,14 +1214,14 @@ ${scTxt}`;
     const moods = window.KEMET_CATALOG?.LOCATION_MOODS || [];
     const activeCat = cats[SELECTED_LOC_CAT] || cats[0];
     const totalCombos = cats.reduce((acc, c) => acc + c.places.length, 0) * times.length * moods.length;
+    const pickerPl = ACTIVE_PREVIEW_TAG === "loc_picker_snd";
 
     return `
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
             <span class="badge badge-gold">📍 LOCATION BIBLE · ${totalCombos.toLocaleString("en-US")}+ FILMING LOCATIONS</span>
-            <h2 style="margin:5px 0 3px">مكتبة اللوكيشنات وتثبيت مواقع التصوير بالذكاء الصناعي</h2>
-            <p class="muted" style="margin:0">اختر من <strong>${totalCombos.toLocaleString("en-US")}+ تركيبة لوكيشن</strong> (٦٠ مكان × ٨ أوقات × ٨ أجواء) أو اكتب أي مكان — وثبّت لوكيشن أو أكتر يظهر بنفس الديكور طول المسلسل والأجزاء!</p>
+            <h2 style="margin:5px 0 3px">مكتبة اللوكيشنات وتثبيت مواقع التصوير (مع معاينة صوت وأجواء اللوكيشن!)</h2>
           </div>
           <button type="button" class="btn btn-gold btn-sm" id="batchLocGenBtn">🎨 ولّد صور كل اللوكيشنات (16:9)</button>
         </div>
@@ -928,7 +1240,7 @@ ${scTxt}`;
             </select>
           </div>
           <div>
-            <label class="field-label">٣) وقت التصوير والإضاءة</label>
+            <label class="field-label">٣) وقت التصوير</label>
             <select class="sel" id="locTimeSel">
               ${times.map((t, i) => `<option value="${i}">${esc(t.ar)}</option>`).join("")}
             </select>
@@ -944,21 +1256,26 @@ ${scTxt}`;
         <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px">
           <div style="flex:1;min-width:220px">
             <label class="field-label">أو اكتب لوكيشن مخصص من خيالك (اختياري)</label>
-            <input class="inp" id="customLocInp" placeholder="مثال: مركب صيد قديم في بحيرة البرلس وقت الفجر وسط الضباب..." />
+            <input class="inp" id="customLocInp" placeholder="مثال: مركب صيد قديم في بحيرة البرلس وقت الفجر..." />
           </div>
-          <button type="button" class="btn btn-gold" id="addLocBtn">➕ أضف اللوكيشن وولّد صورته AI!</button>
-          <button type="button" class="btn btn-outline" id="addLocNoImgBtn">➕ أضف بدون توليد صورة الآن</button>
+          <button type="button" class="btn ${pickerPl ? "btn-danger" : "btn-teal"}" id="previewLocPickerSndBtn">${pickerPl ? "⏹️ إيقاف الصوت" : "▶️ اسمع أجواء اللوكيشن"}</button>
+          <button type="button" class="btn btn-gold" id="addLocBtn">➕ أضف وولّد صورته AI!</button>
+          <button type="button" class="btn btn-outline" id="addLocNoImgBtn">➕ أضف بدون صورة الآن</button>
         </div>
       </section>
 
       <div class="grid-2">
-        ${PROJECT.locations.map((loc, idx) => `
+        ${PROJECT.locations.map((loc, idx) => {
+          const lTag = `loc_card_snd_${idx}`;
+          const isPl = ACTIVE_PREVIEW_TAG === lTag;
+          return `
           <article class="card ${loc.locked ? "card-teal" : ""}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
               <span class="badge ${loc.locked ? "badge-teal" : "badge-gold"}">${loc.locked ? "🔒 مثبّت طول المسلسل" : "📍 لوكيشن فرعي"} · Seed: ${loc.seed}</span>
-              <div style="display:flex;gap:5px">
-                <button type="button" class="btn btn-outline btn-sm toggle-loc-lock-btn" data-idx="${idx}">${loc.locked ? "🔓 فك التثبيت" : "🔒 ثبّت طول المسلسل"}</button>
-                <button type="button" class="btn btn-teal btn-sm apply-loc-all-btn" data-idx="${idx}">📌 طبّق على كل المشاهد</button>
+              <div style="display:flex;gap:5px;flex-wrap:wrap">
+                <button type="button" class="btn ${isPl ? "btn-danger" : "btn-teal"} btn-sm preview-loc-card-snd" data-idx="${idx}">${isPl ? "⏹️ إيقاف" : "▶️ صوت المكان"}</button>
+                <button type="button" class="btn btn-outline btn-sm toggle-loc-lock-btn" data-idx="${idx}">${loc.locked ? "🔓 فك" : "🔒 ثبّت"}</button>
+                <button type="button" class="btn btn-outline btn-sm apply-loc-all-btn" data-idx="${idx}">📌 لكل المشاهد</button>
                 ${PROJECT.locations.length > 1 ? `<button type="button" class="btn btn-danger btn-sm del-loc-btn" data-idx="${idx}">🗑️</button>` : ""}
               </div>
             </div>
@@ -974,9 +1291,9 @@ ${scTxt}`;
             </div>
 
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-              <button type="button" class="btn btn-gold btn-sm gen-loc-photo-btn" data-idx="${idx}" style="flex:1">🎨 توليد صورة اللوكيشن (16:9 FLUX)</button>
+              <button type="button" class="btn btn-gold btn-sm gen-loc-photo-btn" data-idx="${idx}" style="flex:1">🎨 توليد صورة اللوكيشن (16:9)</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer;flex:1">
-                📷 رفع صورة لوكيشن
+                📷 رفع صورة
                 <input type="file" class="loc-photo-inp" data-idx="${idx}" accept="image/*" hidden />
               </label>
             </div>
@@ -993,14 +1310,14 @@ ${scTxt}`;
             </div>
             <label class="field-label">برومبت الديكور الثابت (English)</label>
             <textarea class="txt ltr loc-field" rows="2" data-idx="${idx}" data-k="promptEn">${esc(loc.promptEn)}</textarea>
-          </article>
-        `).join("")}
+          </article>`;
+        }).join("")}
       </div>
     `;
   }
 
   /* =========================================================================
-   * TAB 4: 👗 الملابس والإكسسوارات (٥٠ طقم + ٣٥ إكسسوار بـ FLUX.2 Face Lock!)
+   * TAB 5: 👗 الملابس والإكسسوارات (٥٠ طقم + ٣٥ إكسسوار مع معاينة صوت تشغيل/إيقاف!)
    * ========================================================================= */
   function renderWardrobeTab() {
     const presets = window.KEMET_CATALOG?.WARDROBE_PRESETS || [];
@@ -1011,12 +1328,12 @@ ${scTxt}`;
     const swappedImg = sc?.wardrobeImages?.[ch?.id] || "";
     const curOutfit = sc?.outfitOverrides?.[ch?.id] || ch?.defaultOutfit || "";
     const curAcc = sc?.accessoryOverrides?.[ch?.id] || "";
+    const accPl = ACTIVE_PREVIEW_TAG === "acc_preview_snd";
 
     return `
       <section class="card card-gold">
         <span class="badge badge-gold">👗 50 OUTFITS + 35 ACCESSORIES · FLUX.2 FACE LOCK</span>
         <h2 style="margin:5px 0 3px">غرفة الملابس والإكسسوارات الذكية (٥٠ طقم + ٣٥ إكسسوار وحالة!)</h2>
-        <p class="muted" style="margin:0">غيّر لبس الممثل من مشهد للتاني + ضيف نضارة، شال، عصا، شنطة فلوس، كدمة وجرح بعد خناقة، دموع، مطر أو كلبشات — مع <strong>الحفاظ على نفس وجه الممثل ١٠٠٪</strong>!</p>
 
         <div class="grid-2" style="margin-top:12px">
           <div>
@@ -1042,20 +1359,23 @@ ${scTxt}`;
             </select>
           </div>
           <div>
-            <label class="field-label">٤) اختار إكسسوار أو حالة للمشهد (٣٥ خيار!)</label>
-            <select class="sel" id="wAccSel">
-              ${accs.map((a) => `<option value="${a.id}" ${curAcc === a.ar ? "selected" : ""}>${esc(a.ar)}</option>`).join("")}
-            </select>
+            <label class="field-label">٤) اختار إكسسوار أو حالة (٣٥ خيار مع معاينة الصوت!)</label>
+            <div style="display:flex;gap:6px">
+              <select class="sel" id="wAccSel" style="flex:1">
+                ${accs.map((a) => `<option value="${a.id}" ${curAcc === a.ar ? "selected" : ""}>${esc(a.ar)}</option>`).join("")}
+              </select>
+              <button type="button" class="btn ${accPl ? "btn-danger" : "btn-teal"} btn-sm" id="previewAccSndBtn">${accPl ? "⏹️ إيقاف" : "▶️ صوت"}</button>
+            </div>
           </div>
         </div>
 
-        <label class="field-label">وصف الطقم + الإكسسوار لهذا المشهد (تقدر تعدّل أو تكتب أي حاجة)</label>
-        <input class="inp" id="wCustomOutfit" value="${esc(curOutfit)}" placeholder="مثال: بدلة رسمية كحلي مع نظارة شمس وشنطة جلد..." />
+        <label class="field-label">وصف الطقم + الإكسسوار لهذا المشهد</label>
+        <input class="inp" id="wCustomOutfit" value="${esc(curOutfit)}" placeholder="مثال: بدلة رسمية كحلي مع نظارة شمس..." />
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <button type="button" class="btn btn-gold" id="genWardrobeSwapBtn">✨ نفّذ تغيير اللبس والإكسسوار بنفس الوجه (FLUX.2 AI)</button>
           <button type="button" class="btn btn-outline" id="saveWardrobeTextBtn">💾 حفظ نص اللبس والإكسسوار فقط</button>
-          ${swappedImg ? `<button type="button" class="btn btn-danger btn-sm" id="clearWardrobeImgBtn">↩️ رجوع للصورة الأساسية</button>` : ""}
+          ${swappedImg ? `<button type="button" class="btn btn-danger btn-sm" id="clearWardrobeImgBtn">↩️ رجوع للأصلية</button>` : ""}
         </div>
       </section>
 
@@ -1063,7 +1383,7 @@ ${scTxt}`;
         <div class="card">
           <h3 style="margin:0 0 8px">🔒 الصورة الأصلية المثبّتة (${esc(ch?.name || "")})</h3>
           <div class="actor-photo-wrap" style="max-height:300px">
-            ${ch?.photo ? `<img src="${esc(ch.photo)}" alt="Original" /><span class="lock-tag">المرجع الأصلي</span>` : `<div class="muted">لا توجد صورة أصلية بعد — ارفع أو ولّد صورة في تبويب «👥 الأبطال».</div>`}
+            ${ch?.photo ? `<img src="${esc(ch.photo)}" alt="Original" /><span class="lock-tag">المرجع الأصلي</span>` : `<div class="muted">لا توجد صورة أصلية بعد — ولّدها في تبويب «👥 الأبطال».</div>`}
           </div>
         </div>
         <div class="card card-teal">
@@ -1071,7 +1391,7 @@ ${scTxt}`;
           <div class="actor-photo-wrap" style="max-height:300px">
             ${swappedImg
               ? `<img src="${esc(swappedImg)}" alt="Swapped" /><span class="lock-tag">✨ لبس + إكسسوار المشهد</span>`
-              : `<div class="muted" style="text-align:center;padding:20px">اضغط «✨ نفّذ تغيير اللبس والإكسسوار» لتوليد صورة جديدة بنفس الملامح فورًا!</div>`}
+              : `<div class="muted" style="text-align:center;padding:20px">اضغط «✨ نفّذ تغيير اللبس والإكسسوار» لتوليد صورة جديدة بنفس الملامح!</div>`}
           </div>
           <div class="muted" style="font-size:0.82rem">👗 الطقم: ${esc(curOutfit)} ${curAcc ? `· 🕶️ الإكسسوار: ${esc(curAcc)}` : ""}</div>
         </div>
@@ -1080,7 +1400,7 @@ ${scTxt}`;
   }
 
   /* =========================================================================
-   * TAB 5: 📝 المشاهد والحوار والمؤثرات + ٣ أوضاع VFX + فاحص الترابط الدرامي
+   * TAB 6: 📝 المشاهد والحوار + فاحص الترابط الذكي (مع تشغيل/إيقاف لكل جملة!)
    * ========================================================================= */
   function renderScenesTab() {
     if (SELECTED_SCENE_IDX >= PROJECT.scenes.length) SELECTED_SCENE_IDX = 0;
@@ -1093,7 +1413,7 @@ ${scTxt}`;
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <div>
             <strong>🧠 فاحص الترابط الدرامي الذكي (AI Continuity Checker):</strong>
-            ${issues.length ? `<span class="badge badge-red">${issues.length} ملاحظات</span>` : `<span class="badge badge-teal">✅ ١٠٠٪ مترابط وجاهز للإخراج!</span>`}
+            ${issues.length ? `<span class="badge badge-red">${issues.length} ملاحظات</span>` : `<span class="badge badge-teal">✅ ١٠٠٪ مترابط وجاهز!</span>`}
           </div>
           ${issues.length ? `<button type="button" class="btn btn-gold btn-sm" id="autoFixContBtn">⚡ إصلاح تلقائي بضغطة زر</button>` : ""}
         </div>
@@ -1104,14 +1424,13 @@ ${scTxt}`;
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
           <div>
             <span class="badge badge-teal">الموسم ${PROJECT.seasonNumber || 1} · الحلقة ${PROJECT.episodeNumber || 1}</span>
-            <h2 style="margin:4px 0 0">المشاهد والحوار التبادلي والمؤثرات</h2>
+            <h2 style="margin:4px 0 0">المشاهد والحوار التبادلي</h2>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-teal btn-sm" id="addSceneBtn">➕ مشهد جديد</button>
             <button type="button" class="btn btn-gold btn-sm" id="genNextEpBtn">🤖 ولّد الحلقة ${(PROJECT.episodeNumber || 1) + 1}</button>
           </div>
         </div>
-
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${PROJECT.scenes.map((s, i) => `
             <button type="button" class="btn btn-sm ${i === SELECTED_SCENE_IDX ? "btn-gold" : "btn-outline"} sel-scene-btn" data-idx="${i}">
@@ -1124,17 +1443,14 @@ ${scTxt}`;
       ${sc ? `
       <section class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <h3 style="margin:0">⚙️ إعدادات المشهد (الكادر · اللوكيشن · المؤثرات · الإضاءة)</h3>
+          <h3 style="margin:0">⚙️ إعدادات المشهد</h3>
           ${PROJECT.scenes.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="delSceneBtn">🗑️ حذف المشهد</button>` : ""}
         </div>
 
-        <div style="margin-top:8px">
-          <label class="field-label">🎛️ نظام التحكم في المؤثرات البصرية والصوتية لهذا المشهد:</label>
-          <div class="vfx-mode-row">
-            <button type="button" class="vfx-pill ${sc.vfxMode === "manual" ? "active" : ""} set-vfxmode-btn" data-m="manual">✋ يدوي بالكامل (أنا اللي أختار)</button>
-            <button type="button" class="vfx-pill ${sc.vfxMode === "auto_ai" ? "active" : ""} set-vfxmode-btn" data-m="auto_ai">🤖 ذكاء صناعي تلقائي (يقرأ الحوار ويطبّق المؤثرات!)</button>
-            <button type="button" class="vfx-pill ${sc.vfxMode === "pre_prompt" ? "active" : ""} set-vfxmode-btn" data-m="pre_prompt">📜 من البرومبت المسبق (تلقائي من السيناريو)</button>
-          </div>
+        <div class="vfx-mode-row" style="margin-top:8px">
+          <button type="button" class="vfx-pill ${sc.vfxMode === "manual" ? "active" : ""} set-vfxmode-btn" data-m="manual">✋ يدوي بالكامل</button>
+          <button type="button" class="vfx-pill ${sc.vfxMode === "auto_ai" ? "active" : ""} set-vfxmode-btn" data-m="auto_ai">🤖 ذكاء صناعي تلقائي</button>
+          <button type="button" class="vfx-pill ${sc.vfxMode === "pre_prompt" ? "active" : ""} set-vfxmode-btn" data-m="pre_prompt">📜 من البرومبت المسبق</button>
         </div>
 
         <div class="grid-3">
@@ -1143,40 +1459,27 @@ ${scTxt}`;
             <input class="inp sc-field" data-k="title" value="${esc(sc.title)}" />
           </div>
           <div>
-            <label class="field-label">📍 اللوكيشن (اختر من المثبّتين أو غيّر للمشهد)</label>
+            <label class="field-label">📍 اللوكيشن</label>
             <select class="sel sc-field" data-k="locationId">
-              <option value="">-- بدون ربط (نص حر) --</option>
-              ${PROJECT.locations.map((l) => `<option value="${l.id}" ${sc.locationId === l.id ? "selected" : ""}>${l.locked ? "🔒 " : "📍 "}${esc(l.nameAr)} (${esc(l.timeAr)})</option>`).join("")}
+              <option value="">-- حر --</option>
+              ${PROJECT.locations.map((l) => `<option value="${l.id}" ${sc.locationId === l.id ? "selected" : ""}>${l.locked ? "🔒 " : ""}${esc(l.nameAr)}</option>`).join("")}
             </select>
           </div>
           <div>
-            <label class="field-label">اسم المكان الظاهر في الشريط</label>
-            <input class="inp sc-field" data-k="location" value="${esc(sc.location)}" />
-          </div>
-        </div>
-
-        <div class="grid-3">
-          <div>
-            <label class="field-label">🎬 الكادر السينمائي (٨ كادرات حية!)</label>
+            <label class="field-label">🎬 الكادر السينمائي (٨ كادرات)</label>
             <select class="sel sc-field" data-k="shotType">
               ${cats.SHOT_TYPES.map((st) => `<option value="${st.id}" ${sc.shotType === st.id ? "selected" : ""}>${esc(st.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div>
-            <label class="field-label">💡 الإضاءة الديناميكية المتحركة (٦ أنماط)</label>
-            <select class="sel sc-field" data-k="dynamicLight">
-              ${cats.DYNAMIC_LIGHTS.map((dl) => `<option value="${dl.id}" ${(sc.dynamicLight || "none") === dl.id ? "selected" : ""}>${esc(dl.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div>
-            <label class="field-label">🎥 حركة الكاميرا</label>
-            <select class="sel sc-field" data-k="cameraMove">
-              ${cats.CAMERA_MOVES.map((m) => `<option value="${m.id}" ${sc.cameraMove === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
             </select>
           </div>
         </div>
 
         <div class="grid-4">
+          <div>
+            <label class="field-label">💡 الإضاءة الديناميكية</label>
+            <select class="sel sc-field" data-k="dynamicLight">
+              ${cats.DYNAMIC_LIGHTS.map((dl) => `<option value="${dl.id}" ${(sc.dynamicLight || "none") === dl.id ? "selected" : ""}>${esc(dl.name)}</option>`).join("")}
+            </select>
+          </div>
           <div>
             <label class="field-label">✨ مؤثرات الجو (VFX)</label>
             <select class="sel sc-field" data-k="weatherVfx">
@@ -1184,19 +1487,13 @@ ${scTxt}`;
             </select>
           </div>
           <div>
-            <label class="field-label">🎨 فلتر الألوان (LUT)</label>
+            <label class="field-label">🎨 الألوان (LUT)</label>
             <select class="sel sc-field" data-k="colorLut">
               ${cats.COLOR_LUTS.map((l) => `<option value="${l.id}" ${sc.colorLut === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
             </select>
           </div>
           <div>
-            <label class="field-label">🎵 الموسيقى التصويرية</label>
-            <select class="sel sc-field" data-k="musicMood">
-              ${cats.MUSIC_MOODS.map((m) => `<option value="${m.id}" ${sc.musicMood === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div>
-            <label class="field-label">🔊 مؤثر صوتي بداية المشهد</label>
+            <label class="field-label">🔊 مؤثر البداية</label>
             <select class="sel sc-field" data-k="sfxCue">
               ${cats.SFX_LIST.map((s) => `<option value="${s.id}" ${sc.sfxCue === s.id ? "selected" : ""}>${s.ico} ${esc(s.name)}</option>`).join("")}
             </select>
@@ -1206,11 +1503,14 @@ ${scTxt}`;
 
       <section class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <h3 style="margin:0">🗣️ الحوار التبادلي (الممثلين بيتكلموا ويردوا على بعض!)</h3>
+          <h3 style="margin:0">🗣️ الحوار التبادلي (تشغيل / إيقاف لكل جملة!)</h3>
           <button type="button" class="btn btn-gold btn-sm" id="addDialBtn">➕ إضافة جملة حوار</button>
         </div>
 
-        ${(sc.dialogue || []).map((ln, di) => `
+        ${(sc.dialogue || []).map((ln, di) => {
+          const tag = `sc_line_${SELECTED_SCENE_IDX}_${di}`;
+          const isPl = ACTIVE_PREVIEW_TAG === tag;
+          return `
           <div class="dial-row">
             <div class="grid-3" style="margin-bottom:6px">
               <div>
@@ -1221,7 +1521,7 @@ ${scTxt}`;
               </div>
               <div>
                 <label class="field-label" style="margin-top:0">المشاعر / الأداء</label>
-                <input class="inp dial-field" data-di="${di}" data-k="emotion" value="${esc(ln.emotion || "")}" placeholder="غاضب / متوتر / ساخر" />
+                <input class="inp dial-field" data-di="${di}" data-k="emotion" value="${esc(ln.emotion || "")}" placeholder="غاضب / متوتر" />
               </div>
               <div>
                 <label class="field-label" style="margin-top:0">بيئة الصوت</label>
@@ -1232,99 +1532,19 @@ ${scTxt}`;
             </div>
             <textarea class="txt dial-field" rows="2" data-di="${di}" data-k="lineAr" placeholder="اكتب جملة الحوار بالمصري...">${esc(ln.lineAr)}</textarea>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-              <button type="button" class="btn btn-teal btn-sm play-line-btn" data-di="${di}">🔊 اسمع الجملة</button>
+              <button type="button" class="btn ${isPl ? "btn-danger" : "btn-teal"} btn-sm play-line-btn" data-di="${di}">${isPl ? "⏹️ إيقاف الصوت" : "▶️ اسمع الجملة"}</button>
               <button type="button" class="btn btn-outline btn-sm rec-line-btn" data-di="${di}">${ln.customAudio ? "🎙️ مسجّل بصوتك ✓" : "🎙️ دبلج بصوتك"}</button>
               ${sc.dialogue.length > 1 ? `<button type="button" class="btn btn-danger btn-sm del-line-btn" data-di="${di}">🗑️</button>` : ""}
             </div>
-          </div>
-        `).join("")}
+          </div>`;
+        }).join("")}
       </section>
       ` : ""}
     `;
   }
 
   /* =========================================================================
-   * TAB 6: 🎬 الإخراج والتصدير + البرومو ٣٠ ثانية + بوستر HD + سيناريو PDF
-   * ========================================================================= */
-  function renderDirectorTab() {
-    const cats = window.KEMET_CATALOG;
-    return `
-      <section class="card card-gold">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-          <div>
-            <span class="badge badge-gold">🎬 LIVE CINEMA MONITOR · TRAILER · POSTER · PDF</span>
-            <h2 style="margin:4px 0 0">شاشة الإخراج السينمائي والتصدير المباشر</h2>
-          </div>
-          <div id="directorStatus" class="pill">جاهز للعرض والتصدير</div>
-        </div>
-
-        <div class="cinema-monitor-wrap">
-          <canvas id="cinemaCanvas" class="cinema-canvas" width="960" height="540"></canvas>
-        </div>
-
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
-          <button type="button" class="btn btn-gold" id="playFullEpBtn">▶️ عرض الحلقة كاملة</button>
-          <button type="button" class="btn btn-teal" id="playCurScBtn">🎬 عرض المشهد الحالي</button>
-          <button type="button" class="btn btn-gold" id="exportVidBtn">🎥 تسجيل وتصدير فيديو الحلقة (.webm)</button>
-          <button type="button" class="btn btn-danger" id="stopPlayBtn">⏹️ إيقاف</button>
-        </div>
-
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px">
-          <button type="button" class="btn btn-teal btn-sm" id="playTrailerBtn">🔥 تشغيل برومو تشويقي ٣٠ ثانية (بصوت الراوي M16!)</button>
-          <button type="button" class="btn btn-outline btn-sm" id="exportTrailerBtn">📹 تسجيل وتصدير البرومو ٣٠ ثانية (.webm)</button>
-          <button type="button" class="btn btn-outline btn-sm" id="printStoryboardBtn">📄 طباعة سيناريو الإخراج المصوّر (Storyboard A4 PDF)</button>
-        </div>
-      </section>
-
-      <section class="card card-teal">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <div>
-            <h3 style="margin:0">🖼️ مصمّم بوستر المسلسل الرسمي HD (بوستر رمضان وريلز!)</h3>
-            <p class="muted" style="margin:3px 0 0">يدمج صور الأبطال المثبّتين فوق لوكيشن المسلسل الرئيسي بعنوان ذهبي فاخر وجاهز للنشر فورًا!</p>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn btn-sm ${POSTER_RATIO === "16:9" ? "btn-gold" : "btn-outline"} poster-ratio-btn" data-r="16:9">📺 بوستر عريض 16:9</button>
-            <button type="button" class="btn btn-sm ${POSTER_RATIO === "9:16" ? "btn-gold" : "btn-outline"} poster-ratio-btn" data-r="9:16">📱 بوستر عمودي 9:16</button>
-            <button type="button" class="btn btn-teal btn-sm" id="renderPosterBtn">✨ ارسم البوستر الآن</button>
-            <button type="button" class="btn btn-gold btn-sm" id="dlPosterBtn">⬇️ تحميل البوستر PNG</button>
-          </div>
-        </div>
-        <canvas id="posterCanvas" class="poster-canvas" width="1280" height="720"></canvas>
-      </section>
-
-      <div class="grid-2">
-        <section class="card">
-          <h3 style="margin:0 0 10px">🎛️ ١٢ نموذج إخراج سينمائي جاهز (بضغطة زر)</h3>
-          <div class="grid-2">
-            ${cats.DIRECTOR_PRESETS.map((p) => `
-              <button type="button" class="sfx-btn apply-preset-btn" data-id="${p.id}" style="${PROJECT.directorPreset === p.id ? "border-color:#F59E0B" : ""}">
-                <div>${p.ico} ${esc(p.name)}</div>
-                <div class="muted" style="font-size:0.72rem">${esc(p.desc)}</div>
-              </button>
-            `).join("")}
-          </div>
-        </section>
-
-        <section class="card">
-          <h3 style="margin:0 0 10px">🔊 لوحة الـ ١٨ مؤثر صوتي فوري (أوفلاين 100%)</h3>
-          <div class="grid-2">
-            ${cats.SFX_LIST.filter((x) => x.id !== "none").map((s) => `
-              <button type="button" class="sfx-btn play-sfx-btn" data-id="${s.id}">${s.ico} ${esc(s.name)}</button>
-            `).join("")}
-          </div>
-          <h4 style="margin:12px 0 6px">🎵 تجربة الموسيقى التصويرية (٨ مودات مصرية)</h4>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${cats.MUSIC_MOODS.map((m) => `
-              <button type="button" class="btn btn-outline btn-sm test-music-btn" data-id="${m.id}">${esc(m.name)}</button>
-            `).join("")}
-          </div>
-        </section>
-      </div>
-    `;
-  }
-
-  /* =========================================================================
-   * TAB 7: ✨ البرومبت الماستر الجاهز (شير · تحميل · إعادة استيراد تلقائي!)
+   * TAB 7: ✨ البرومبت الماستر + شاشة المعاينة المبدئية وتوليد البرومو داخل الشاشة!
    * ========================================================================= */
   function renderPromptsTab() {
     const ch = PROJECT.characters[0];
@@ -1334,31 +1554,43 @@ ${scTxt}`;
 
     return `
       <section class="card card-gold">
-        <span class="badge badge-gold">📦 MASTER SERIES PROMPT ENGINE · SHARE · DOWNLOAD · RE-IMPORT</span>
-        <h2 style="margin:5px 0 3px">محرك البرومبت الماستر المتكامل (تصدير · شير · إنتاج أوتوماتيك!)</h2>
-        <p class="muted" style="margin:0">هذا البرومبت يحتوي على المسلسل بالكامل (الأبطال، الأصوات، اللوكيشنات المثبّتة، الملابس، الإكسسوارات، الكادرات، والحوار) — شاركه أو احفظه على جهازك وأعد إدخاله في أي وقت لينتج المسلسل أوتوماتيك!</p>
+        <span class="badge badge-gold">📦 MASTER PROMPT · LIVE PREVIEW & EMBEDDED PROMO SCREEN</span>
+        <h2 style="margin:5px 0 3px">البرومبت الماستر + شاشة المعاينة المبدئية وتوليد البرومو المباشر!</h2>
+        <p class="muted" style="margin:0">عاين البرومبت مبدئيًا وولّد <strong>برومو المسلسل التشويقي</strong> واعرضه فورًا داخل الشاشة هنا قبل ما تشاركه أو تبدأ الإنتاج الكامل!</p>
+
+        <div class="cinema-monitor-wrap" style="margin-top:10px">
+          <canvas id="promptPreviewCanvas" class="cinema-canvas" width="960" height="540" style="max-height:360px"></canvas>
+          <div id="promptPreviewStatus" class="muted" style="margin-top:6px;font-size:0.84rem">🎬 شاشة معاينة البرومبت والبرومو جاهزة — اضغط أي زرار تحت للتشغيل!</div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0 14px">
+          <button type="button" class="btn btn-teal" id="promptQuickPreviewBtn">🎬 معاينة مبدئية للبرومبت داخل الشاشة</button>
+          <button type="button" class="btn btn-gold" id="promptGenPromoBtn">🔥 ولّد واعرض برومو المسلسل داخل الشاشة (M16)</button>
+          <button type="button" class="btn btn-danger" id="promptStopPreviewBtn">⏹️ إيقاف العرض</button>
+          <button type="button" class="btn btn-outline" id="promptSavePromoBtn">🎥 حفظ البرومو فيديو (.webm)</button>
+        </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-          <button type="button" class="btn btn-gold" id="copyMasterHumanBtn">📋 نسخ البرومبت العربي الشامل</button>
-          <button type="button" class="btn btn-teal" id="shareMasterBtn">📤 شير مباشر (واتساب / تليجرام / مشاركة)</button>
-          <button type="button" class="btn btn-outline" id="dlMasterJsonBtn">⬇️ تحميل ملف البرومبت (.kemet-prompt.json)</button>
-          <button type="button" class="btn btn-gold" id="reimportRunMasterBtn">🚀 إعادة تشغيله فورًا في الإنتاج الأوتوماتيك!</button>
+          <button type="button" class="btn btn-gold" id="reimportRunMasterBtn">🚀 ابدأ الإنتاج الكامل من هذا البرومبت وافتح المشغّل!</button>
+          <button type="button" class="btn btn-outline" id="copyMasterHumanBtn">📋 نسخ البرومبت العربي</button>
+          <button type="button" class="btn btn-teal" id="shareMasterBtn">📤 شير مباشر (واتساب / تليجرام)</button>
+          <button type="button" class="btn btn-outline" id="dlMasterJsonBtn">⬇️ تحميل (.kemet-prompt.json)</button>
         </div>
 
         <div class="grid-2">
           <div>
-            <label class="field-label">📜 البرومبت النصي العربي الكامل (جاهز للشير والقراءة)</label>
-            <textarea class="txt" id="masterHumanOut" rows="9" readonly>${esc(masterHuman)}</textarea>
+            <label class="field-label">📜 البرومبت النصي العربي الكامل</label>
+            <textarea class="txt" id="masterHumanOut" rows="8" readonly>${esc(masterHuman)}</textarea>
           </div>
           <div>
-            <label class="field-label">⚙️ حزمة البرومبت التقنية (.kemet-prompt.json للإنتاج الأوتوماتيك)</label>
-            <textarea class="txt ltr" id="masterJsonOut" rows="9" readonly>${esc(masterJson)}</textarea>
+            <label class="field-label">⚙️ حزمة البرومبت التقنية (.kemet-prompt.json)</label>
+            <textarea class="txt ltr" id="masterJsonOut" rows="8" readonly>${esc(masterJson)}</textarea>
           </div>
         </div>
       </section>
 
       <section class="card">
-        <h3 style="margin:0 0 6px">✨ مولّد الـ ٤ برومبتات السينمائية للمشهد (لـ FLUX.2 · Vidu Q4 · Dreamina · LTX-Video)</h3>
+        <h3 style="margin:0 0 6px">✨ مولّد الـ ٤ برومبتات السينمائية للمشهد (FLUX.2 · Vidu · Dreamina · LTX)</h3>
         <div class="grid-3">
           <div>
             <label class="field-label">الشخصية المثبّتة</label>
@@ -1385,7 +1617,7 @@ ${scTxt}`;
       ${LAST_PROMPT_PACK ? `
       <div class="grid-2">
         <div class="card">
-          <h4>🖼️ برومبت الصورة (FLUX.2 / Midjourney)</h4>
+          <h4>🖼️ برومبت الصورة (FLUX.2)</h4>
           <textarea class="txt ltr" rows="4" id="ppImg">${esc(LAST_PROMPT_PACK.image_prompt_en)}</textarea>
           <button type="button" class="btn btn-outline btn-sm copy-btn" data-target="ppImg" style="margin-top:6px">📋 نسخ</button>
         </div>
@@ -1459,7 +1691,6 @@ ${scTxt}`;
    * SHARED HELPER: GENERATE NEXT EPISODE OR NEXT SEASON (PART 2, 3...)
    * ========================================================================= */
   async function generateNextEpisodeOrSeason(isNewSeason = false) {
-    // Archive current episode first so user never loses it!
     PROJECT.episodesArchive.push({
       seasonNumber: PROJECT.seasonNumber || 1,
       episodeNumber: PROJECT.episodeNumber || 1,
@@ -1541,7 +1772,7 @@ ${scTxt}`;
         ];
     SELECTED_SCENE_IDX = 0;
     saveProject();
-    showToast(`✅ تم إنشاء ${PROJECT.episodeTitle} بنجاح بنفس الأبطال واللوكيشنات!`);
+    showToast(`✅ تم إنشاء ${PROJECT.episodeTitle} بنفس الأبطال واللوكيشنات!`);
     render();
   }
 
@@ -1554,7 +1785,7 @@ ${scTxt}`;
       b.onclick = () => {
         const t = window.KEMET_CATALOG.AUTO_SERIES_TEMPLATES[Number(b.dataset.idx)];
         const inp = document.getElementById("autoPromptInp");
-        if (inp && t) { inp.value = t.prompt; showToast(`✅ تم اختيار قالب «${t.title}» — اضغط «🚀 إنتاج أوتوماتيك كامل»!`); }
+        if (inp && t) { inp.value = t.prompt; showToast(`✅ تم اختيار «${t.title}» — اضغط «🚀 ابدأ الإنتاج الآن»!`); }
       };
     });
 
@@ -1563,7 +1794,7 @@ ${scTxt}`;
       runZT.onclick = () => {
         const txt = document.getElementById("autoPromptInp")?.value.trim();
         if (!txt) { showToast("✍️ اكتب فكرة المسلسل أو اختار قالب جاهز الأول."); return; }
-        runZeroTouchPipeline(txt, true);
+        runZeroTouchPipeline(txt, true, true);
       };
     }
 
@@ -1572,9 +1803,12 @@ ${scTxt}`;
       runAuto.onclick = () => {
         const txt = document.getElementById("autoPromptInp")?.value.trim();
         if (!txt) { showToast("✍️ اكتب فكرة المسلسل أو اختار قالب جاهز الأول."); return; }
-        runZeroTouchPipeline(txt, false);
+        runZeroTouchPipeline(txt, false, true);
       };
     }
+
+    const openDirNow = document.getElementById("openDirectorNowBtn");
+    if (openDirNow) openDirNow.onclick = () => switchTab("director");
 
     const impMaster = document.getElementById("importMasterPromptInp");
     if (impMaster) {
@@ -1582,7 +1816,7 @@ ${scTxt}`;
         const f = ev.target.files?.[0];
         if (!f) return;
         const txt = await f.text();
-        runZeroTouchPipeline(txt, true);
+        runZeroTouchPipeline(txt, true, true);
       };
     }
 
@@ -1624,7 +1858,258 @@ ${scTxt}`;
       };
     });
 
-    // --- TAB 2: CAST ---
+    // --- TAB 2: DIRECTOR / VIDEO PLAYER / MONTAGE / MIXER ---
+    const canvas = document.getElementById("cinemaCanvas");
+    const stEl = document.getElementById("directorStatus");
+    const setSt = (m) => { if (stEl) stEl.textContent = m; };
+    const setPlayProg = (pct) => {
+      const pf = document.getElementById("playProgFill");
+      const pp = document.getElementById("playProgPct");
+      if (pf) pf.style.width = `${pct}%`;
+      if (pp) pp.textContent = `${pct}%`;
+    };
+    const refreshLiveMonitor = () => {
+      if (canvas && !window.KEMET_ENGINE?.isPlaying()) {
+        window.KEMET_ENGINE?.drawStaticPreviewFrame(canvas, PROJECT, SELECTED_SCENE_IDX, SHOW_SUBTITLES);
+      }
+    };
+    if (canvas) refreshLiveMonitor();
+
+    const playFull = document.getElementById("playFullEpBtn");
+    if (playFull && canvas) playFull.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, onProgress: setPlayProg, recordVideo: false, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+    const playCur = document.getElementById("playCurScBtn");
+    if (playCur && canvas) playCur.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: [PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0]], onStatus: setSt, onProgress: setPlayProg, recordVideo: false, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+    const expVid = document.getElementById("exportVidBtn");
+    if (expVid && canvas) expVid.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, onProgress: setPlayProg, recordVideo: true, autoDownload: true, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+
+    const renToVid = document.getElementById("renderToVideoElBtn");
+    if (renToVid && canvas) {
+      renToVid.onclick = async () => {
+        showToast("🎞️ جاري رندر الحلقة داخل مشغّل الفيديو المدمج...");
+        const res = await window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, onProgress: setPlayProg, recordVideo: true, autoDownload: false, showSubtitles: SHOW_SUBTITLES, transition: TRANSITION_MODE });
+        if (res && res.blobUrl) {
+          RENDERED_VIDEO_URL = res.blobUrl;
+          showToast("✅ جاهز! الحلقة اتفتحت في مشغّل الفيديو المدمج تحت الشاشة!");
+          render();
+        }
+      };
+    }
+
+    const stopBtn = document.getElementById("stopPlayBtn");
+    if (stopBtn) stopBtn.onclick = () => { window.KEMET_ENGINE.stopPlayback(); ACTIVE_PREVIEW_TAG = ""; setSt("⏹️ تم الإيقاف"); refreshLiveMonitor(); };
+
+    const playTr = document.getElementById("playTrailerBtn");
+    if (playTr && canvas) playTr.onclick = () => window.KEMET_ENGINE.playTrailer({ canvas, project: PROJECT, onStatus: setSt, recordVideo: false });
+    const expTr = document.getElementById("exportTrailerBtn");
+    if (expTr && canvas) expTr.onclick = () => window.KEMET_ENGINE.playTrailer({ canvas, project: PROJECT, onStatus: setSt, recordVideo: true });
+
+    document.querySelectorAll(".dir-sub-btn").forEach((b) => {
+      b.onclick = () => { DIRECTOR_SUBTAB = b.dataset.sub; render(); };
+    });
+
+    // Under-Screen Montage Controls
+    document.querySelectorAll(".dir-sel-sc").forEach((b) => {
+      b.onclick = () => { SELECTED_SCENE_IDX = Number(b.dataset.idx); render(); };
+    });
+    const tlUp = document.getElementById("tlMoveUpBtn");
+    if (tlUp) tlUp.onclick = () => {
+      if (SELECTED_SCENE_IDX > 0) {
+        const tmp = PROJECT.scenes[SELECTED_SCENE_IDX - 1];
+        PROJECT.scenes[SELECTED_SCENE_IDX - 1] = PROJECT.scenes[SELECTED_SCENE_IDX];
+        PROJECT.scenes[SELECTED_SCENE_IDX] = tmp;
+        SELECTED_SCENE_IDX--;
+        saveProject(); render();
+      }
+    };
+    const tlDn = document.getElementById("tlMoveDnBtn");
+    if (tlDn) tlDn.onclick = () => {
+      if (SELECTED_SCENE_IDX < PROJECT.scenes.length - 1) {
+        const tmp = PROJECT.scenes[SELECTED_SCENE_IDX + 1];
+        PROJECT.scenes[SELECTED_SCENE_IDX + 1] = PROJECT.scenes[SELECTED_SCENE_IDX];
+        PROJECT.scenes[SELECTED_SCENE_IDX] = tmp;
+        SELECTED_SCENE_IDX++;
+        saveProject(); render();
+      }
+    };
+    const tlDup = document.getElementById("tlDupBtn");
+    if (tlDup) tlDup.onclick = () => {
+      const copy = JSON.parse(JSON.stringify(PROJECT.scenes[SELECTED_SCENE_IDX]));
+      copy.id = `s${Date.now()}`;
+      copy.title = `${copy.title} (نسخة)`;
+      PROJECT.scenes.splice(SELECTED_SCENE_IDX + 1, 0, copy);
+      SELECTED_SCENE_IDX++;
+      saveProject(); showToast("✂️ تم نسخ المشهد في خط الزمن!"); render();
+    };
+    const tlAdd = document.getElementById("tlAddBtn");
+    if (tlAdd) tlAdd.onclick = () => {
+      const defLoc = PROJECT.locations.find((l) => l.locked) || PROJECT.locations[0];
+      PROJECT.scenes.push({
+        id: `s${Date.now()}`, title: `المشهد ${PROJECT.scenes.length + 1}: مشهد جديد`,
+        locationId: defLoc?.id || "", location: defLoc?.nameAr || "القاهرة", timeOfDay: "ليلاً",
+        cameraMove: "slow_zoom_in", shotType: "close_up", vfxMode: "auto_ai", weatherVfx: "none",
+        dynamicLight: "none", colorLut: PROJECT.colorLut, musicMood: PROJECT.musicMood, sfxCue: "dramatic_boom",
+        outfitOverrides: {}, outfitOverridesEn: {}, accessoryOverrides: {}, accessoryOverridesEn: {}, wardrobeImages: {}, sceneImage: "",
+        dialogue: [{ charId: PROJECT.characters[0]?.id || "c1", lineAr: "جملة حوار جديدة في المونتاج...", emotion: "متفاعل", acousticEnv: "normal" }],
+      });
+      SELECTED_SCENE_IDX = PROJECT.scenes.length - 1;
+      saveProject(); render();
+    };
+    const tlDel = document.getElementById("tlDelBtn");
+    if (tlDel) tlDel.onclick = () => {
+      if (PROJECT.scenes.length > 1) {
+        PROJECT.scenes.splice(SELECTED_SCENE_IDX, 1);
+        SELECTED_SCENE_IDX = Math.max(0, SELECTED_SCENE_IDX - 1);
+        saveProject(); showToast("🗑️ تم قص وحذف المشهد!"); render();
+      }
+    };
+    const togSub = document.getElementById("toggleSubBtn");
+    if (togSub) togSub.onclick = () => { SHOW_SUBTITLES = !SHOW_SUBTITLES; render(); };
+    const trSel = document.getElementById("transSel");
+    if (trSel) trSel.onchange = () => { TRANSITION_MODE = trSel.value; showToast("✅ تم تغيير نوع الانتقال بين اللقطات!"); };
+
+    document.querySelectorAll(".dir-sc-live").forEach((el) => {
+      el.onchange = () => {
+        const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
+        if (!sc) return;
+        sc[el.dataset.k] = el.value;
+        if (el.dataset.k === "locationId") {
+          const l = PROJECT.locations.find((x) => x.id === el.value);
+          if (l) { sc.location = l.nameAr; sc.timeOfDay = l.timeAr; }
+        }
+        saveProject();
+        refreshLiveMonitor();
+      };
+    });
+
+    document.querySelectorAll(".dir-dial-live").forEach((el) => {
+      el.onchange = () => {
+        const ln = PROJECT.scenes[SELECTED_SCENE_IDX]?.dialogue?.[Number(el.dataset.di)];
+        if (ln) { ln[el.dataset.k] = el.value; saveProject(); refreshLiveMonitor(); }
+      };
+    });
+    document.querySelectorAll(".dir-play-line").forEach((b) => {
+      b.onclick = () => {
+        const di = Number(b.dataset.di);
+        const ln = PROJECT.scenes[SELECTED_SCENE_IDX]?.dialogue?.[di];
+        if (!ln) return;
+        const sp = PROJECT.characters.find((c) => c.id === ln.charId);
+        const tag = `dir_line_${SELECTED_SCENE_IDX}_${di}`;
+        toggleAudioPreview(tag, () => window.KEMET_AUDIO.speakCharacterLine(ln.lineAr, sp?.voiceId || "M01", ln.acousticEnv || "normal", ln.customAudio || "", tag));
+      };
+    });
+    document.querySelectorAll(".dir-del-line").forEach((b) => {
+      b.onclick = () => { PROJECT.scenes[SELECTED_SCENE_IDX].dialogue.splice(Number(b.dataset.di), 1); saveProject(); render(); };
+    });
+
+    // Under-Screen Audio Mixing & Mastering Console
+    const bindSlider = (id, key, lblId, fmt, scale = 1) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.oninput = () => {
+        const val = Number(el.value) / scale;
+        window.KEMET_AUDIO?.setMix({ [key]: val });
+        const lbl = document.getElementById(lblId);
+        if (lbl) lbl.textContent = fmt(val);
+      };
+    };
+    bindSlider("slDialVol", "dialogueVol", "vDialLbl", (v) => `${Math.round(v * 100)}%`, 100);
+    bindSlider("slMusVol", "musicVol", "vMusLbl", (v) => `${Math.round(v * 100)}%`, 100);
+    bindSlider("slSfxVol", "sfxVol", "vSfxLbl", (v) => `${Math.round(v * 100)}%`, 100);
+    bindSlider("slBass", "bassDb", "vBassLbl", (v) => `${v} dB`, 1);
+    bindSlider("slMid", "midDb", "vMidLbl", (v) => `${v} dB`, 1);
+    bindSlider("slTreble", "trebleDb", "vTrebLbl", (v) => `${v} dB`, 1);
+    bindSlider("slSpeed", "speed", "vSpdLbl", (v) => `${v.toFixed(2)}x`, 100);
+
+    const togComp = document.getElementById("toggleCompBtn");
+    if (togComp) {
+      togComp.onclick = () => {
+        const cur = window.KEMET_AUDIO?.getMix();
+        window.KEMET_AUDIO?.setMix({ compressorOn: !cur.compressorOn });
+        render();
+      };
+    }
+    const testMix = document.getElementById("testMixBtn");
+    if (testMix) {
+      testMix.onclick = () => {
+        const sc = PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0];
+        const ln = sc?.dialogue?.[0];
+        const sp = PROJECT.characters.find((c) => c.id === ln?.charId) || PROJECT.characters[0];
+        window.KEMET_AUDIO?.startMusicMood(sc?.musicMood || "drama_tense", "mix_test");
+        window.KEMET_AUDIO?.playSfx("dramatic_boom");
+        window.KEMET_AUDIO?.speakCharacterLine(ln?.lineAr || "تجربة المكساج والهندسة الصوتية في استوديو كميت سينما", sp?.voiceId || "M01", "normal", "", "mix_test");
+        showToast("🎛️ جاري تجربة الميكس — حرّك أزرار الصوت والـ EQ واسمع الفرق فورًا!");
+      };
+    }
+    const stopMix = document.getElementById("stopMixBtn");
+    if (stopMix) stopMix.onclick = () => { window.KEMET_AUDIO?.stopAll(); ACTIVE_PREVIEW_TAG = ""; showToast("⏹️ تم إيقاف كل الأصوات."); render(); };
+    const resetMix = document.getElementById("resetMixBtn");
+    if (resetMix) resetMix.onclick = () => { window.KEMET_AUDIO?.setMix({ dialogueVol: 1, musicVol: 0.45, sfxVol: 0.9, bassDb: 2, midDb: 0, trebleDb: 1, compressorOn: true, speed: 1 }); showToast("↩️ تم استعادة إعدادات الهندسة الصوتية الافتراضية."); render(); };
+
+    // Under-Screen VFX / SFX / Music
+    document.querySelectorAll(".dir-vfxmode").forEach((b) => {
+      b.onclick = () => { const sc = PROJECT.scenes[SELECTED_SCENE_IDX]; if (sc) { sc.vfxMode = b.dataset.m; saveProject(); render(); } };
+    });
+    document.querySelectorAll(".play-sfx-btn").forEach((b) => {
+      b.onclick = () => {
+        const tag = `sfx_${b.dataset.id}`;
+        toggleAudioPreview(tag, () => window.KEMET_AUDIO.playSfx(b.dataset.id));
+      };
+    });
+    document.querySelectorAll(".test-music-btn").forEach((b) => {
+      b.onclick = () => {
+        const tag = `mus_${b.dataset.id}`;
+        if (ACTIVE_PREVIEW_TAG === tag) {
+          window.KEMET_AUDIO.stopAll();
+          ACTIVE_PREVIEW_TAG = "";
+        } else {
+          window.KEMET_AUDIO.stopAll();
+          ACTIVE_PREVIEW_TAG = tag;
+          window.KEMET_AUDIO.startMusicMood(b.dataset.id, tag);
+        }
+        render();
+      };
+    });
+
+    // Under-Screen Poster & Presets
+    const posterCanvas = document.getElementById("posterCanvas");
+    if (posterCanvas) window.KEMET_ENGINE.renderPosterCanvas(posterCanvas, PROJECT, POSTER_RATIO);
+    document.querySelectorAll(".poster-ratio-btn").forEach((b) => { b.onclick = () => { POSTER_RATIO = b.dataset.r; render(); }; });
+    const renPoster = document.getElementById("renderPosterBtn");
+    if (renPoster && posterCanvas) renPoster.onclick = () => { window.KEMET_ENGINE.renderPosterCanvas(posterCanvas, PROJECT, POSTER_RATIO); showToast("✨ تم تحديث البوستر الرسمي HD!"); };
+    const dlPoster = document.getElementById("dlPosterBtn");
+    if (dlPoster && posterCanvas) {
+      dlPoster.onclick = () => {
+        const a = document.createElement("a");
+        a.href = posterCanvas.toDataURL("image/png");
+        a.download = `kemet-poster-s${PROJECT.seasonNumber || 1}-${POSTER_RATIO.replace(":", "x")}.png`;
+        a.click();
+        showToast("⬇️ تم تحميل بوستر المسلسل HD PNG!");
+      };
+    }
+    const printSb = document.getElementById("printStoryboardBtn");
+    if (printSb) printSb.onclick = () => printStoryboardPdf();
+
+    document.querySelectorAll(".apply-preset-btn").forEach((b) => {
+      b.onclick = () => {
+        const p = window.KEMET_CATALOG.DIRECTOR_PRESETS.find((x) => x.id === b.dataset.id);
+        if (!p) return;
+        PROJECT.directorPreset = p.id; PROJECT.colorLut = p.lut; PROJECT.musicMood = p.music; PROJECT.aspectRatio = p.ratio;
+        PROJECT.scenes.forEach((s) => { s.colorLut = p.lut; s.weatherVfx = p.vfx; s.musicMood = p.music; });
+        saveProject(); showToast(`✅ تم تطبيق قالب «${p.name}»!`); render();
+      };
+    });
+
+    // --- TAB 3: CAST (WITH PLAY/STOP EVERYWHERE!) ---
+    const prevTplVoice = document.getElementById("previewTplVoiceBtn");
+    if (prevTplVoice) {
+      prevTplVoice.onclick = () => {
+        const idx = Number(document.getElementById("castTplSel")?.value || 0);
+        const t = window.KEMET_CATALOG.CAST_TEMPLATES[idx];
+        const v = window.KEMET_CATALOG.VOICES.find((x) => x.id === t?.voiceId) || window.KEMET_CATALOG.VOICES[0];
+        toggleAudioPreview("cast_tpl_preview", () => window.KEMET_AUDIO.speakCharacterLine(v.sample, v.id, "normal", "", "cast_tpl_preview"));
+      };
+    }
+
     const addFromTpl = document.getElementById("addFromTplBtn");
     if (addFromTpl) {
       addFromTpl.onclick = () => {
@@ -1632,22 +2117,12 @@ ${scTxt}`;
         const t = window.KEMET_CATALOG.CAST_TEMPLATES[idx];
         if (!t) return;
         PROJECT.characters.push({
-          id: `c${Date.now()}`,
-          name: t.name,
-          role: t.role,
-          gender: t.gender,
-          dialect: t.dialect,
-          voiceId: t.voiceId,
-          age: "32",
-          defaultOutfit: t.outfit,
-          defaultOutfitEn: t.outfitEn,
+          id: `c${Date.now()}`, name: t.name, role: t.role, gender: t.gender, dialect: t.dialect, voiceId: t.voiceId, age: "32",
+          defaultOutfit: t.outfit, defaultOutfitEn: t.outfitEn,
           visualDnaEn: `Photorealistic cinematic portrait of ${t.dna}, 85mm lens, dramatic lighting, ultra detailed`,
-          seed: Math.floor(100000 + Math.random() * 899999),
-          photo: "",
+          seed: Math.floor(100000 + Math.random() * 899999), photo: "",
         });
-        saveProject();
-        showToast(`✅ تمت إضافة «${t.name}» بصوت ${t.voiceId} للأبطال!`);
-        render();
+        saveProject(); showToast(`✅ تمت إضافة «${t.name}» بصوت ${t.voiceId}!`); render();
       };
     }
 
@@ -1656,21 +2131,12 @@ ${scTxt}`;
       addCharBtn.onclick = () => {
         const n = PROJECT.characters.length + 1;
         PROJECT.characters.push({
-          id: `c${Date.now()}`,
-          name: `شخصية جديدة ${n}`,
-          role: "دور درامي",
-          gender: "male",
-          dialect: "قاهري",
-          voiceId: "M01",
-          age: "30",
-          defaultOutfit: "ملابس كاجوال عصرية",
-          defaultOutfitEn: "modern Cairo casual outfit",
+          id: `c${Date.now()}`, name: `شخصية جديدة ${n}`, role: "دور درامي", gender: "male", dialect: "قاهري", voiceId: "M01", age: "30",
+          defaultOutfit: "ملابس كاجوال عصرية", defaultOutfitEn: "modern Cairo casual outfit",
           visualDnaEn: "Photorealistic cinematic portrait of a 30-year-old Egyptian person, expressive eyes, 85mm film still",
-          seed: Math.floor(100000 + Math.random() * 899999),
-          photo: "",
+          seed: Math.floor(100000 + Math.random() * 899999), photo: "",
         });
-        saveProject();
-        render();
+        saveProject(); render();
       };
     }
 
@@ -1685,85 +2151,83 @@ ${scTxt}`;
           const res = await generateCinemaImage({ prompt: pr, seed: ch.seed || 441821 });
           if (res.ok && res.image) ch.photo = res.image;
         }
-        saveProject();
-        batchCastBtn.disabled = false;
-        showToast("✅ تم توليد وتثبيت صور كل الأبطال بنجاح!");
-        render();
+        saveProject(); batchCastBtn.disabled = false; showToast("✅ تم توليد وتثبيت صور كل الأبطال!"); render();
       };
     }
 
     document.querySelectorAll(".char-field").forEach((el) => {
-      el.onchange = () => {
-        const ch = PROJECT.characters[Number(el.dataset.idx)];
-        if (ch) { ch[el.dataset.k] = el.value; saveProject(); }
-      };
+      el.onchange = () => { const ch = PROJECT.characters[Number(el.dataset.idx)]; if (ch) { ch[el.dataset.k] = el.value; saveProject(); } };
     });
-
-    document.querySelectorAll(".del-char-btn").forEach((b) => {
-      b.onclick = () => { PROJECT.characters.splice(Number(b.dataset.idx), 1); saveProject(); render(); };
-    });
-
+    document.querySelectorAll(".del-char-btn").forEach((b) => { b.onclick = () => { PROJECT.characters.splice(Number(b.dataset.idx), 1); saveProject(); render(); }; });
     document.querySelectorAll(".char-photo-inp").forEach((inp) => {
       inp.onchange = async (ev) => {
         const file = ev.target.files?.[0];
         if (!file) return;
         const ch = PROJECT.characters[Number(inp.dataset.idx)];
         ch.photo = await compressImageFile(file, 720);
-        saveProject();
-        showToast(`✅ تم تثبيت صورة ${ch.name}!`);
-        render();
+        saveProject(); showToast(`✅ تم تثبيت صورة ${ch.name}!`); render();
       };
     });
-
     document.querySelectorAll(".gen-char-photo-btn").forEach((b) => {
       b.onclick = async () => {
         const ch = PROJECT.characters[Number(b.dataset.idx)];
-        b.disabled = true;
-        b.textContent = "⏳...";
+        b.disabled = true; b.textContent = "⏳...";
         const pr = `${ch.visualDnaEn}, wearing ${ch.defaultOutfitEn || "authentic Egyptian wardrobe"}, photorealistic 35mm cinema portrait, dramatic lighting, 8k`;
         const res = await generateCinemaImage({ prompt: pr, seed: ch.seed || 441821 });
-        if (res.ok && res.image) { ch.photo = res.image; saveProject(); showToast(`✅ تم توليد صورة ${ch.name} (${res.provider})!`); }
+        if (res.ok && res.image) { ch.photo = res.image; saveProject(); showToast(`✅ تم توليد صورة ${ch.name}!`); }
         render();
       };
     });
-
     document.querySelectorAll(".dna-char-btn").forEach((b) => {
       b.onclick = async () => {
         const ch = PROJECT.characters[Number(b.dataset.idx)];
         if (!ch.photo || !ch.photo.startsWith("data:image")) { showToast("📷 ارفع صورة الممثل من جهازك أولًا لتحليل بصمة الوجه."); return; }
-        b.disabled = true;
-        showToast("🧬 جاري استخراج بصمة الملامح المثبّتة...");
+        b.disabled = true; showToast("🧬 جاري استخراج بصمة الملامح...");
         try {
-          const r = await fetch("/api/cinema-ai", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "vision_dna", image: ch.photo }),
-          });
+          const r = await fetch("/api/cinema-ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "vision_dna", image: ch.photo }) });
           const j = await r.json();
-          if (j && j.ok && j.data?.visualDnaEn) {
-            ch.visualDnaEn = j.data.visualDnaEn;
-            saveProject();
-            showToast(`🔒 تم قفل ملامح ${ch.name}: ${j.data.summaryAr || ""}`);
-          } else showToast("⚠️ التثبيت متاح أونلاين، وتم حفظ صورتك للاستخدام المحلي.");
+          if (j && j.ok && j.data?.visualDnaEn) { ch.visualDnaEn = j.data.visualDnaEn; saveProject(); showToast(`🔒 تم قفل ملامح ${ch.name}!`); }
+          else showToast("⚠️ تم حفظ صورتك للاستخدام المحلي.");
         } catch (_) { showToast("⚠️ تعذر الاتصال بسيرفر التحليل الآن."); }
         render();
       };
     });
-
     document.querySelectorAll(".test-voice-btn").forEach((b) => {
       b.onclick = () => {
-        const ch = PROJECT.characters[Number(b.dataset.idx)];
+        const idx = Number(b.dataset.idx);
+        const ch = PROJECT.characters[idx];
         const v = window.KEMET_CATALOG.VOICES.find((x) => x.id === ch.voiceId) || window.KEMET_CATALOG.VOICES[0];
-        showToast(`🔊 صوت ${v.id}: ${v.dialect}`);
-        window.KEMET_AUDIO.speakCharacterLine(v.sample, v.id, "normal", "");
+        const tag = `char_voice_${idx}`;
+        toggleAudioPreview(tag, () => window.KEMET_AUDIO.speakCharacterLine(v.sample, v.id, "normal", "", tag));
       };
     });
 
-    // --- TAB 3: LOCATIONS BIBLE ---
+    // --- TAB 4: LOCATIONS (WITH AMBIENT PLAY/STOP PREVIEW!) ---
     const locCatSel = document.getElementById("locCatSel");
-    if (locCatSel) {
-      locCatSel.onchange = () => { SELECTED_LOC_CAT = Number(locCatSel.value); render(); };
+    if (locCatSel) locCatSel.onchange = () => { SELECTED_LOC_CAT = Number(locCatSel.value); render(); };
+
+    const prevLocPicker = document.getElementById("previewLocPickerSndBtn");
+    if (prevLocPicker) {
+      prevLocPicker.onclick = () => {
+        const cats = window.KEMET_CATALOG.LOCATION_CATEGORIES;
+        const place = cats[SELECTED_LOC_CAT]?.places[Number(document.getElementById("locPlaceSel")?.value || 0)] || cats[0].places[0];
+        const custom = (document.getElementById("customLocInp")?.value || "").trim();
+        const res = window.KEMET_AUDIO.previewContextSound(custom || place.ar, "loc_picker_snd");
+        ACTIVE_PREVIEW_TAG = res.playing ? "loc_picker_snd" : "";
+        render();
+      };
     }
+
+    document.querySelectorAll(".preview-loc-card-snd").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.idx);
+        const l = PROJECT.locations[idx];
+        const tag = `loc_card_snd_${idx}`;
+        const res = window.KEMET_AUDIO.previewContextSound(`${l.nameAr} ${l.timeAr} ${l.moodAr}`, tag);
+        ACTIVE_PREVIEW_TAG = res.playing ? tag : "";
+        render();
+      };
+    });
 
     const createLocFromPicker = async (autoGen) => {
       const cats = window.KEMET_CATALOG.LOCATION_CATEGORIES;
@@ -1773,28 +2237,20 @@ ${scTxt}`;
       const time = times[Number(document.getElementById("locTimeSel")?.value || 0)] || times[0];
       const mood = moods[Number(document.getElementById("locMoodSel")?.value || 0)] || moods[0];
       const custom = (document.getElementById("customLocInp")?.value || "").trim();
-
       const loc = {
-        id: `loc${Date.now()}`,
-        nameAr: custom || place.ar,
-        timeAr: time.ar,
-        moodAr: mood.ar,
-        locked: true,
-        seed: Math.floor(100000 + Math.random() * 899999),
-        photo: "",
+        id: `loc${Date.now()}`, nameAr: custom || place.ar, timeAr: time.ar, moodAr: mood.ar, locked: true,
+        seed: Math.floor(100000 + Math.random() * 899999), photo: "",
         promptEn: `Photorealistic 35mm wide cinematic establishing shot of ${custom || place.en}, ${time.en}, ${mood.en}, authentic Egyptian architecture, no people, 8k`,
       };
       PROJECT.locations.unshift(loc);
       saveProject();
       if (autoGen) {
-        showToast(`🎨 جاري توليد ديكور اللوكيشن «${loc.nameAr}» (16:9)...`);
+        showToast(`🎨 توليد ديكور اللوكيشن «${loc.nameAr}»...`);
         const res = await generateCinemaImage({ prompt: loc.promptEn, seed: loc.seed, width: 896, height: 512, isLocation: true });
         if (res.ok && res.image) { loc.photo = res.image; saveProject(); }
       }
-      showToast(`✅ تمت إضافة وتثبيت لوكيشن «${loc.nameAr}»!`);
-      render();
+      showToast(`✅ تمت إضافة وتثبيت «${loc.nameAr}»!`); render();
     };
-
     const addLocBtn = document.getElementById("addLocBtn");
     if (addLocBtn) addLocBtn.onclick = () => createLocFromPicker(true);
     const addLocNoImg = document.getElementById("addLocNoImgBtn");
@@ -1806,71 +2262,43 @@ ${scTxt}`;
         batchLocBtn.disabled = true;
         for (let i = 0; i < PROJECT.locations.length; i++) {
           const l = PROJECT.locations[i];
-          showToast(`📍 توليد لوكيشن ${l.nameAr} (${i + 1}/${PROJECT.locations.length})...`);
           const res = await generateCinemaImage({ prompt: l.promptEn, seed: l.seed, width: 896, height: 512, isLocation: true });
           if (res.ok && res.image) l.photo = res.image;
         }
-        saveProject();
-        batchLocBtn.disabled = false;
-        showToast("✅ تم توليد صور كل اللوكيشنات بنجاح!");
-        render();
+        saveProject(); batchLocBtn.disabled = false; showToast("✅ تم توليد صور كل اللوكيشنات!"); render();
       };
     }
-
-    document.querySelectorAll(".toggle-loc-lock-btn").forEach((b) => {
-      b.onclick = () => {
-        const l = PROJECT.locations[Number(b.dataset.idx)];
-        l.locked = !l.locked;
-        saveProject();
-        showToast(l.locked ? `🔒 تم تثبيت لوكيشن «${l.nameAr}» طول المسلسل!` : `🔓 تم فك تثبيت «${l.nameAr}»`);
-        render();
-      };
-    });
-
+    document.querySelectorAll(".toggle-loc-lock-btn").forEach((b) => { b.onclick = () => { const l = PROJECT.locations[Number(b.dataset.idx)]; l.locked = !l.locked; saveProject(); render(); }; });
     document.querySelectorAll(".apply-loc-all-btn").forEach((b) => {
       b.onclick = () => {
         const l = PROJECT.locations[Number(b.dataset.idx)];
         PROJECT.scenes.forEach((s) => { s.locationId = l.id; s.location = l.nameAr; s.timeOfDay = l.timeAr; });
-        saveProject();
-        showToast(`📌 تم تطبيق لوكيشن «${l.nameAr}» على كل مشاهد المسلسل!`);
+        saveProject(); showToast(`📌 تم تطبيق «${l.nameAr}» على كل المشاهد!`);
       };
     });
-
-    document.querySelectorAll(".del-loc-btn").forEach((b) => {
-      b.onclick = () => { PROJECT.locations.splice(Number(b.dataset.idx), 1); saveProject(); render(); };
-    });
-
+    document.querySelectorAll(".del-loc-btn").forEach((b) => { b.onclick = () => { PROJECT.locations.splice(Number(b.dataset.idx), 1); saveProject(); render(); }; });
     document.querySelectorAll(".gen-loc-photo-btn").forEach((b) => {
       b.onclick = async () => {
         const l = PROJECT.locations[Number(b.dataset.idx)];
         b.disabled = true;
-        showToast(`🎨 توليد صورة «${l.nameAr}»...`);
         const res = await generateCinemaImage({ prompt: l.promptEn, seed: l.seed, width: 896, height: 512, isLocation: true });
         if (res.ok && res.image) { l.photo = res.image; saveProject(); showToast(`✅ تم توليد ديكور «${l.nameAr}»!`); }
         render();
       };
     });
-
     document.querySelectorAll(".loc-photo-inp").forEach((inp) => {
       inp.onchange = async (ev) => {
         const file = ev.target.files?.[0];
         if (!file) return;
-        const l = PROJECT.locations[Number(inp.dataset.idx)];
-        l.photo = await compressImageFile(file, 900);
-        saveProject();
-        showToast(`✅ تم رفع صورة لوكيشن «${l.nameAr}»!`);
-        render();
+        PROJECT.locations[Number(inp.dataset.idx)].photo = await compressImageFile(file, 900);
+        saveProject(); render();
       };
     });
-
     document.querySelectorAll(".loc-field").forEach((el) => {
-      el.onchange = () => {
-        const l = PROJECT.locations[Number(el.dataset.idx)];
-        if (l) { l[el.dataset.k] = el.value; saveProject(); }
-      };
+      el.onchange = () => { const l = PROJECT.locations[Number(el.dataset.idx)]; if (l) { l[el.dataset.k] = el.value; saveProject(); } };
     });
 
-    // --- TAB 4: WARDROBE + ACCESSORIES ---
+    // --- TAB 5: WARDROBE & ACCESSORIES (WITH SOUND PREVIEW!) ---
     const wCharSel = document.getElementById("wCharSel");
     if (wCharSel) wCharSel.onchange = () => { SELECTED_WARDROBE_CHAR = wCharSel.value; render(); };
     const wSceneSel = document.getElementById("wSceneSel");
@@ -1879,13 +2307,19 @@ ${scTxt}`;
     if (wPresetSel) {
       wPresetSel.onchange = () => {
         const pr = window.KEMET_CATALOG.WARDROBE_PRESETS.find((x) => x.id === wPresetSel.value);
-        if (pr) {
-          const inp = document.getElementById("wCustomOutfit");
-          if (inp) inp.value = pr.ar;
-        }
+        if (pr) { const inp = document.getElementById("wCustomOutfit"); if (inp) inp.value = pr.ar; }
       };
     }
-
+    const prevAccSnd = document.getElementById("previewAccSndBtn");
+    if (prevAccSnd) {
+      prevAccSnd.onclick = () => {
+        const acc = window.KEMET_CATALOG.ACCESSORY_PRESETS.find((x) => x.id === document.getElementById("wAccSel")?.value);
+        const outfit = document.getElementById("wCustomOutfit")?.value || "";
+        const res = window.KEMET_AUDIO.previewContextSound(`${acc?.ar || ""} ${outfit}`, "acc_preview_snd");
+        ACTIVE_PREVIEW_TAG = res.playing ? "acc_preview_snd" : "";
+        render();
+      };
+    }
     const genWardBtn = document.getElementById("genWardrobeSwapBtn");
     if (genWardBtn) {
       genWardBtn.onclick = async () => {
@@ -1897,28 +2331,17 @@ ${scTxt}`;
         const outfitEn = pr?.en || outfitAr;
         const accEn = acc?.en || "";
         const locObj = PROJECT.locations.find((l) => l.id === sc.locationId);
-
-        sc.outfitOverrides[ch.id] = outfitAr;
-        sc.outfitOverridesEn[ch.id] = outfitEn;
-        sc.accessoryOverrides[ch.id] = acc && acc.id !== "none" ? acc.ar : "";
-        sc.accessoryOverridesEn[ch.id] = accEn;
-
-        genWardBtn.disabled = true;
-        genWardBtn.textContent = "⏳ جاري تطبيق اللبس والإكسسوار بنفس الوجه...";
+        sc.outfitOverrides[ch.id] = outfitAr; sc.outfitOverridesEn[ch.id] = outfitEn;
+        sc.accessoryOverrides[ch.id] = acc && acc.id !== "none" ? acc.ar : ""; sc.accessoryOverridesEn[ch.id] = accEn;
+        genWardBtn.disabled = true; genWardBtn.textContent = "⏳ جاري التوليد...";
         const fullPrompt = ch.photo && ch.photo.startsWith("data:image")
-          ? `Keep the EXACT same person face, age, hair, beard and facial identity from input image 0. Change ONLY clothing to ${outfitEn}${accEn ? `, ${accEn}` : ""}. Background setting: ${locObj?.promptEn || sc.location || "Egyptian cinema scene"}. Photorealistic 35mm movie still, sharp focus, 8k.`
+          ? `Keep the EXACT same person face, age, hair, beard and facial identity from input image 0. Change ONLY clothing to ${outfitEn}${accEn ? `, ${accEn}` : ""}. Background: ${locObj?.promptEn || sc.location}. Photorealistic 35mm movie still, 8k.`
           : `${ch.visualDnaEn}, wearing ${outfitEn}${accEn ? `, ${accEn}` : ""}, inside ${locObj?.nameAr || sc.location}, photorealistic 35mm cinema still, 8k`;
-
         const res = await generateCinemaImage({ prompt: fullPrompt, referenceImage: ch.photo || "", seed: ch.seed || 441821 });
-        if (res.ok && res.image) {
-          sc.wardrobeImages[ch.id] = res.image;
-          saveProject();
-          showToast(`✅ تم تغيير لبس وإكسسوار ${ch.name} بنفس الملامح (${res.provider})!`);
-        }
+        if (res.ok && res.image) { sc.wardrobeImages[ch.id] = res.image; saveProject(); showToast(`✅ تم تغيير لبس وإكسسوار ${ch.name}!`); }
         render();
       };
     }
-
     const saveWardTxt = document.getElementById("saveWardrobeTextBtn");
     if (saveWardTxt) {
       saveWardTxt.onclick = () => {
@@ -1928,89 +2351,43 @@ ${scTxt}`;
         sc.outfitOverrides[ch.id] = document.getElementById("wCustomOutfit")?.value.trim() || "";
         sc.accessoryOverrides[ch.id] = acc && acc.id !== "none" ? acc.ar : "";
         sc.accessoryOverridesEn[ch.id] = acc?.en || "";
-        saveProject();
-        showToast("💾 تم حفظ اللبس والإكسسوار لهذا المشهد!");
+        saveProject(); showToast("💾 تم حفظ اللبس والإكسسوار!");
       };
     }
-
     const clearWardBtn = document.getElementById("clearWardrobeImgBtn");
     if (clearWardBtn) {
       clearWardBtn.onclick = () => {
         const ch = PROJECT.characters.find((c) => c.id === SELECTED_WARDROBE_CHAR) || PROJECT.characters[0];
         const sc = PROJECT.scenes[SELECTED_WARDROBE_SCENE] || PROJECT.scenes[0];
         if (sc.wardrobeImages) delete sc.wardrobeImages[ch.id];
-        saveProject();
-        render();
+        saveProject(); render();
       };
     }
 
-    // --- TAB 5: SCENES & CONTINUITY ---
+    // --- TAB 6: SCENES ---
     const autoFixBtn = document.getElementById("autoFixContBtn");
     if (autoFixBtn) autoFixBtn.onclick = () => runContinuityAutoFix(true);
-
-    document.querySelectorAll(".sel-scene-btn").forEach((b) => {
-      b.onclick = () => { SELECTED_SCENE_IDX = Number(b.dataset.idx); render(); };
-    });
-
-    document.querySelectorAll(".set-vfxmode-btn").forEach((b) => {
-      b.onclick = () => {
-        const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
-        if (!sc) return;
-        sc.vfxMode = b.dataset.m;
-        saveProject();
-        showToast(sc.vfxMode === "auto_ai" ? "🤖 تم تفعيل المؤثرات التلقائية بالذكاء الصناعي حسب الحوار!" : sc.vfxMode === "pre_prompt" ? "📜 تم تفعيل تنفيذ مؤثرات البرومبت المسبق!" : "✋ تم التحويل للتحكم اليدوي الكامل!");
-        render();
-      };
-    });
-
+    document.querySelectorAll(".sel-scene-btn").forEach((b) => { b.onclick = () => { SELECTED_SCENE_IDX = Number(b.dataset.idx); render(); }; });
+    document.querySelectorAll(".set-vfxmode-btn").forEach((b) => { b.onclick = () => { PROJECT.scenes[SELECTED_SCENE_IDX].vfxMode = b.dataset.m; saveProject(); render(); }; });
     const addScBtn = document.getElementById("addSceneBtn");
     if (addScBtn) {
       addScBtn.onclick = () => {
-        const n = PROJECT.scenes.length + 1;
         const defLoc = PROJECT.locations.find((l) => l.locked) || PROJECT.locations[0];
         PROJECT.scenes.push({
-          id: `s${Date.now()}`,
-          title: `المشهد ${n}: مشهد جديد`,
-          locationId: defLoc?.id || "",
-          location: defLoc?.nameAr || "القاهرة",
-          timeOfDay: defLoc?.timeAr || "ليلاً",
-          cameraMove: "slow_zoom_in",
-          shotType: "close_up",
-          vfxMode: "auto_ai",
-          weatherVfx: "none",
-          dynamicLight: "none",
-          colorLut: PROJECT.colorLut,
-          musicMood: PROJECT.musicMood,
-          sfxCue: "dramatic_boom",
-          outfitOverrides: {},
-          outfitOverridesEn: {},
-          accessoryOverrides: {},
-          accessoryOverridesEn: {},
-          wardrobeImages: {},
-          sceneImage: "",
-          imagePromptEn: defLoc?.promptEn || "Cinematic 35mm film still in Egypt",
-          videoPromptEn: "Slow dolly-in Egyptian actor speaking naturally, 24fps",
+          id: `s${Date.now()}`, title: `المشهد ${PROJECT.scenes.length + 1}: مشهد جديد`, locationId: defLoc?.id || "", location: defLoc?.nameAr || "القاهرة",
+          timeOfDay: defLoc?.timeAr || "ليلاً", cameraMove: "slow_zoom_in", shotType: "close_up", vfxMode: "auto_ai",
+          weatherVfx: "none", dynamicLight: "none", colorLut: PROJECT.colorLut, musicMood: PROJECT.musicMood, sfxCue: "dramatic_boom",
+          outfitOverrides: {}, outfitOverridesEn: {}, accessoryOverrides: {}, accessoryOverridesEn: {}, wardrobeImages: {}, sceneImage: "",
           dialogue: [{ charId: PROJECT.characters[0]?.id || "c1", lineAr: "اكتب حوار المشهد الجديد هنا...", emotion: "متوتر", acousticEnv: "normal" }],
         });
         SELECTED_SCENE_IDX = PROJECT.scenes.length - 1;
-        saveProject();
-        render();
+        saveProject(); render();
       };
     }
-
     const delScBtn = document.getElementById("delSceneBtn");
-    if (delScBtn) {
-      delScBtn.onclick = () => {
-        PROJECT.scenes.splice(SELECTED_SCENE_IDX, 1);
-        SELECTED_SCENE_IDX = Math.max(0, SELECTED_SCENE_IDX - 1);
-        saveProject();
-        render();
-      };
-    }
-
+    if (delScBtn) delScBtn.onclick = () => { PROJECT.scenes.splice(SELECTED_SCENE_IDX, 1); SELECTED_SCENE_IDX = Math.max(0, SELECTED_SCENE_IDX - 1); saveProject(); render(); };
     const genNextEp = document.getElementById("genNextEpBtn");
     if (genNextEp) genNextEp.onclick = () => generateNextEpisodeOrSeason(false);
-
     document.querySelectorAll(".sc-field").forEach((el) => {
       el.onchange = () => {
         const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
@@ -2019,49 +2396,38 @@ ${scTxt}`;
         if (el.dataset.k === "locationId") {
           const l = PROJECT.locations.find((x) => x.id === el.value);
           if (l) { sc.location = l.nameAr; sc.timeOfDay = l.timeAr; }
-          saveProject();
-          render();
-          return;
+          saveProject(); render(); return;
         }
         saveProject();
       };
     });
-
     const addDialBtn = document.getElementById("addDialBtn");
     if (addDialBtn) {
       addDialBtn.onclick = () => {
         const sc = PROJECT.scenes[SELECTED_SCENE_IDX];
         const nextChar = PROJECT.characters[sc.dialogue.length % PROJECT.characters.length];
         sc.dialogue.push({ charId: nextChar?.id || "c1", lineAr: "", emotion: "متفاعل", acousticEnv: "normal" });
-        saveProject();
-        render();
+        saveProject(); render();
       };
     }
-
     document.querySelectorAll(".dial-field").forEach((el) => {
-      el.onchange = () => {
-        const ln = PROJECT.scenes[SELECTED_SCENE_IDX]?.dialogue?.[Number(el.dataset.di)];
-        if (ln) { ln[el.dataset.k] = el.value; saveProject(); }
-      };
+      el.onchange = () => { const ln = PROJECT.scenes[SELECTED_SCENE_IDX]?.dialogue?.[Number(el.dataset.di)]; if (ln) { ln[el.dataset.k] = el.value; saveProject(); } };
     });
-
-    document.querySelectorAll(".del-line-btn").forEach((b) => {
-      b.onclick = () => { PROJECT.scenes[SELECTED_SCENE_IDX].dialogue.splice(Number(b.dataset.di), 1); saveProject(); render(); };
-    });
-
+    document.querySelectorAll(".del-line-btn").forEach((b) => { b.onclick = () => { PROJECT.scenes[SELECTED_SCENE_IDX].dialogue.splice(Number(b.dataset.di), 1); saveProject(); render(); }; });
     document.querySelectorAll(".play-line-btn").forEach((b) => {
       b.onclick = () => {
-        const ln = PROJECT.scenes[SELECTED_SCENE_IDX].dialogue[Number(b.dataset.di)];
+        const di = Number(b.dataset.di);
+        const ln = PROJECT.scenes[SELECTED_SCENE_IDX].dialogue[di];
         const sp = PROJECT.characters.find((c) => c.id === ln.charId);
-        window.KEMET_AUDIO.speakCharacterLine(ln.lineAr, sp?.voiceId || "M01", ln.acousticEnv || "normal", ln.customAudio || "");
+        const tag = `sc_line_${SELECTED_SCENE_IDX}_${di}`;
+        toggleAudioPreview(tag, () => window.KEMET_AUDIO.speakCharacterLine(ln.lineAr, sp?.voiceId || "M01", ln.acousticEnv || "normal", ln.customAudio || "", tag));
       };
     });
-
     document.querySelectorAll(".rec-line-btn").forEach((b) => {
       b.onclick = async () => {
         const di = Number(b.dataset.di);
         const ln = PROJECT.scenes[SELECTED_SCENE_IDX].dialogue[di];
-        if (!navigator.mediaDevices?.getUserMedia) { showToast("⚠️ الميكروفون غير متاح في هذا المتصفح."); return; }
+        if (!navigator.mediaDevices?.getUserMedia) { showToast("⚠️ الميكروفون غير متاح."); return; }
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           const mr = new MediaRecorder(stream);
@@ -2070,104 +2436,49 @@ ${scTxt}`;
           mr.onstop = () => {
             stream.getTracks().forEach((t) => t.stop());
             const reader = new FileReader();
-            reader.onload = () => { ln.customAudio = reader.result; saveProject(); showToast("✅ تم حفظ تسجيل صوتك على هذه الجملة!"); render(); };
+            reader.onload = () => { ln.customAudio = reader.result; saveProject(); showToast("✅ تم حفظ صوتك!"); render(); };
             reader.readAsDataURL(new Blob(chunks, { type: "audio/webm" }));
           };
-          b.textContent = "🔴 جاري التسجيل (٥ ثواني)...";
+          b.textContent = "🔴 جاري التسجيل (٥ ث)...";
           mr.start();
           setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 5000);
-        } catch (_) { showToast("⚠️ اسمح بصلاحية الميكروفون لتسجيل دبلجة صوتك."); }
+        } catch (_) { showToast("⚠️ اسمح بصلاحية الميكروفون."); }
       };
     });
 
-    // --- TAB 6: DIRECTOR, TRAILER, POSTER & STORYBOARD ---
-    const canvas = document.getElementById("cinemaCanvas");
-    const stEl = document.getElementById("directorStatus");
-    const setSt = (m) => { if (stEl) stEl.textContent = m; };
+    // --- TAB 7: MASTER PROMPTS + EMBEDDED PROMO PREVIEW SCREEN ---
+    const pCanvas = document.getElementById("promptPreviewCanvas");
+    const pSt = document.getElementById("promptPreviewStatus");
+    const setPSt = (m) => { if (pSt) pSt.textContent = m; };
+    if (pCanvas) window.KEMET_ENGINE.drawStaticPreviewFrame(pCanvas, PROJECT, 0, true);
 
-    const playFull = document.getElementById("playFullEpBtn");
-    if (playFull && canvas) playFull.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, recordVideo: false });
-    const playCur = document.getElementById("playCurScBtn");
-    if (playCur && canvas) playCur.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: [PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0]], onStatus: setSt, recordVideo: false });
-    const expVid = document.getElementById("exportVidBtn");
-    if (expVid && canvas) expVid.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas, project: PROJECT, scenesToPlay: PROJECT.scenes, onStatus: setSt, recordVideo: true });
-    const stopBtn = document.getElementById("stopPlayBtn");
-    if (stopBtn) stopBtn.onclick = () => { window.KEMET_ENGINE.stopPlayback(); setSt("⏹️ تم الإيقاف"); };
-
-    const playTr = document.getElementById("playTrailerBtn");
-    if (playTr && canvas) playTr.onclick = () => window.KEMET_ENGINE.playTrailer({ canvas, project: PROJECT, onStatus: setSt, recordVideo: false });
-    const expTr = document.getElementById("exportTrailerBtn");
-    if (expTr && canvas) expTr.onclick = () => window.KEMET_ENGINE.playTrailer({ canvas, project: PROJECT, onStatus: setSt, recordVideo: true });
-    const printSb = document.getElementById("printStoryboardBtn");
-    if (printSb) printSb.onclick = () => printStoryboardPdf();
-
-    const posterCanvas = document.getElementById("posterCanvas");
-    if (posterCanvas) {
-      window.KEMET_ENGINE.renderPosterCanvas(posterCanvas, PROJECT, POSTER_RATIO);
+    const pQuickBtn = document.getElementById("promptQuickPreviewBtn");
+    if (pQuickBtn && pCanvas) {
+      pQuickBtn.onclick = () => window.KEMET_ENGINE.playEpisode({ canvas: pCanvas, project: PROJECT, scenesToPlay: [PROJECT.scenes[0]], onStatus: setPSt, recordVideo: false, showSubtitles: true, transition: "fade_black" });
     }
-    document.querySelectorAll(".poster-ratio-btn").forEach((b) => {
-      b.onclick = () => { POSTER_RATIO = b.dataset.r; render(); };
-    });
-    const renPoster = document.getElementById("renderPosterBtn");
-    if (renPoster && posterCanvas) renPoster.onclick = () => { window.KEMET_ENGINE.renderPosterCanvas(posterCanvas, PROJECT, POSTER_RATIO); showToast("✨ تم تحديث البوستر الرسمي HD!"); };
-    const dlPoster = document.getElementById("dlPosterBtn");
-    if (dlPoster && posterCanvas) {
-      dlPoster.onclick = () => {
-        const a = document.createElement("a");
-        a.href = posterCanvas.toDataURL("image/png");
-        a.download = `kemet-poster-s${PROJECT.seasonNumber || 1}-${POSTER_RATIO.replace(":", "x")}.png`;
-        a.click();
-        showToast("⬇️ تم تحميل بوستر المسلسل HD PNG على جهازك!");
-      };
+    const pPromoBtn = document.getElementById("promptGenPromoBtn");
+    if (pPromoBtn && pCanvas) {
+      pPromoBtn.onclick = () => window.KEMET_ENGINE.playTrailer({ canvas: pCanvas, project: PROJECT, onStatus: setPSt, recordVideo: false });
+    }
+    const pStopBtn = document.getElementById("promptStopPreviewBtn");
+    if (pStopBtn && pCanvas) {
+      pStopBtn.onclick = () => { window.KEMET_ENGINE.stopPlayback(); setPSt("⏹️ تم إيقاف المعاينة."); window.KEMET_ENGINE.drawStaticPreviewFrame(pCanvas, PROJECT, 0, true); };
+    }
+    const pSavePromoBtn = document.getElementById("promptSavePromoBtn");
+    if (pSavePromoBtn && pCanvas) {
+      pSavePromoBtn.onclick = () => window.KEMET_ENGINE.playTrailer({ canvas: pCanvas, project: PROJECT, onStatus: setPSt, recordVideo: true });
     }
 
-    document.querySelectorAll(".apply-preset-btn").forEach((b) => {
-      b.onclick = () => {
-        const p = window.KEMET_CATALOG.DIRECTOR_PRESETS.find((x) => x.id === b.dataset.id);
-        if (!p) return;
-        PROJECT.directorPreset = p.id;
-        PROJECT.colorLut = p.lut;
-        PROJECT.musicMood = p.music;
-        PROJECT.aspectRatio = p.ratio;
-        PROJECT.scenes.forEach((s) => { s.colorLut = p.lut; s.weatherVfx = p.vfx; s.musicMood = p.music; });
-        saveProject();
-        showToast(`✅ تم تطبيق قالب الإخراج «${p.name}» على كل المشاهد!`);
-        render();
-      };
-    });
-
-    document.querySelectorAll(".play-sfx-btn").forEach((b) => {
-      b.onclick = () => window.KEMET_AUDIO.playSfx(b.dataset.id);
-    });
-    document.querySelectorAll(".test-music-btn").forEach((b) => {
-      b.onclick = () => {
-        if (b.dataset.id === "none") window.KEMET_AUDIO.stopMusic();
-        else window.KEMET_AUDIO.startMusicMood(b.dataset.id);
-      };
-    });
-
-    // --- TAB 7: MASTER PROMPTS ---
     const cpMaster = document.getElementById("copyMasterHumanBtn");
-    if (cpMaster) {
-      cpMaster.onclick = () => {
-        const v = document.getElementById("masterHumanOut")?.value || "";
-        navigator.clipboard?.writeText(v);
-        showToast("📋 تم نسخ البرومبت الماستر العربي الشامل!");
-      };
-    }
-
+    if (cpMaster) cpMaster.onclick = () => { navigator.clipboard?.writeText(document.getElementById("masterHumanOut")?.value || ""); showToast("📋 تم نسخ البرومبت العربي!"); };
     const shareMaster = document.getElementById("shareMasterBtn");
     if (shareMaster) {
       shareMaster.onclick = async () => {
         const text = document.getElementById("masterHumanOut")?.value || "";
-        if (navigator.share) {
-          try { await navigator.share({ title: `برومبت كميت: ${PROJECT.seriesTitle}`, text }); showToast("📤 تمت مشاركة البرومبت بنجاح!"); return; } catch (_) {}
-        }
-        navigator.clipboard?.writeText(text);
-        showToast("📋 تم نسخ البرومبت وجاهز للصق مباشرة على واتساب أو تليجرام!");
+        if (navigator.share) { try { await navigator.share({ title: `برومبت كميت: ${PROJECT.seriesTitle}`, text }); return; } catch (_) {} }
+        navigator.clipboard?.writeText(text); showToast("📋 تم نسخ البرومبت وجاهز للشير!");
       };
     }
-
     const dlMaster = document.getElementById("dlMasterJsonBtn");
     if (dlMaster) {
       dlMaster.onclick = () => {
@@ -2176,21 +2487,17 @@ ${scTxt}`;
         a.href = URL.createObjectURL(blob);
         a.download = `${(PROJECT.seriesTitle || "kemet").replace(/\s+/g, "-")}.kemet-prompt.json`;
         a.click();
-        showToast("⬇️ تم تحميل ملف البرومبت الماستر على جهازك!");
+        showToast("⬇️ تم تحميل ملف البرومبت الماستر!");
       };
     }
-
     const reimportBtn = document.getElementById("reimportRunMasterBtn");
     if (reimportBtn) {
       reimportBtn.onclick = () => {
         const raw = document.getElementById("masterJsonOut")?.value || "";
-        ACTIVE_TAB = "autopilot";
-        document.querySelectorAll(".stab").forEach((x) => x.classList.toggle("active", x.dataset.tab === ACTIVE_TAB));
-        render();
-        runZeroTouchPipeline(raw, true);
+        switchTab("autopilot");
+        runZeroTouchPipeline(raw, true, true);
       };
     }
-
     const buildPackBtn = document.getElementById("buildPromptPackBtn");
     if (buildPackBtn) {
       buildPackBtn.onclick = async () => {
@@ -2198,35 +2505,24 @@ ${scTxt}`;
         const loc = PROJECT.locations.find((l) => l.id === document.getElementById("paLocSel")?.value) || PROJECT.locations[0];
         const outfit = document.getElementById("paOutfitInp")?.value.trim() || ch?.defaultOutfit || "";
         const idea = document.getElementById("paIdeaInp")?.value.trim() || "لقطة دراما مصرية";
-        buildPackBtn.disabled = true;
-        buildPackBtn.textContent = "⏳ جاري صياغة الـ ٤ برومبتات...";
+        buildPackBtn.disabled = true; buildPackBtn.textContent = "⏳ جاري الصياغة...";
         let data = null;
         try {
-          const r = await fetch("/api/cinema-ai", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "prompt_architect", prompt: idea, visualDnaEn: ch?.visualDnaEn || "", outfit, location: loc?.promptEn || "" }),
-          });
+          const r = await fetch("/api/cinema-ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "prompt_architect", prompt: idea, visualDnaEn: ch?.visualDnaEn || "", outfit, location: loc?.promptEn || "" }) });
           const j = await r.json();
           if (j && j.ok && j.data) data = j.data;
         } catch (_) {}
         LAST_PROMPT_PACK = data || {
-          image_prompt_en: `${ch?.visualDnaEn || "Egyptian actor"}, wearing ${outfit}, inside ${loc?.promptEn || "cinematic Egyptian set"}, 35mm film still, 85mm f/1.4, dramatic cinema lighting, 8k`,
-          wardrobe_swap_prompt_en: `Keep the EXACT same face, age, hair and facial identity from reference image 0, change ONLY clothing and accessories to ${outfit}, set inside ${loc?.nameAr || "Egyptian location"}, photorealistic 35mm lighting`,
-          video_motion_prompt_en: `Slow dramatic dolly-in camera movement, actor speaking naturally with subtle eye blinks and head motion, ${idea}, 24fps film grain, zero face distortion`,
-          negative_prompt_en: "cartoon, anime, face morphing, deformed hands, extra fingers, blurry, text, watermark",
-          director_notes_ar: "استخدم عدسة قريبة (85mm) مع إضاءة دافئة على الوش ولقطة Establishing للوكيشن المثبّت قبل الحوار.",
+          image_prompt_en: `${ch?.visualDnaEn || "Egyptian actor"}, wearing ${outfit}, inside ${loc?.promptEn || "cinematic Egyptian set"}, 35mm film still, 85mm f/1.4, dramatic lighting, 8k`,
+          wardrobe_swap_prompt_en: `Keep the EXACT same face, age, hair and identity from reference image 0, change ONLY clothing and accessories to ${outfit}, set inside ${loc?.nameAr || "Egyptian location"}`,
+          video_motion_prompt_en: `Slow dramatic dolly-in camera movement, actor speaking naturally with blinking and head motion, ${idea}, 24fps film grain`,
+          negative_prompt_en: "cartoon, anime, face morphing, deformed hands, blurry, text, watermark",
+          director_notes_ar: "استخدم عدسة 85mm مع إضاءة دافئة ولقطة واسعة للوكيشن المثبّت قبل الحوار.",
         };
         render();
       };
     }
-
-    document.querySelectorAll(".copy-btn").forEach((b) => {
-      b.onclick = () => {
-        const el = document.getElementById(b.dataset.target);
-        if (el) { navigator.clipboard?.writeText(el.value); showToast("📋 تم النسخ بنجاح!"); }
-      };
-    });
+    document.querySelectorAll(".copy-btn").forEach((b) => { b.onclick = () => { const el = document.getElementById(b.dataset.target); if (el) { navigator.clipboard?.writeText(el.value); showToast("📋 تم النسخ!"); } }; });
 
     // --- TAB 8: CLOUD GPU ---
     const saveGpu = document.getElementById("saveGpuBtn");
@@ -2236,35 +2532,28 @@ ${scTxt}`;
         setGpuUrl(u);
         const resEl = document.getElementById("gpuTestRes");
         if (!u) { showToast("تم مسح رابط السيرفر."); return; }
-        if (resEl) resEl.textContent = "⏳ جاري اختبار الاتصال بسيرفر الـ GPU السحابي v2.0...";
+        if (resEl) resEl.textContent = "⏳ جاري اختبار الاتصال...";
         try {
           const r = await fetch(`${u.replace(/\/$/, "")}/health`);
           const j = await r.json();
-          if (j && j.ok) {
-            if (resEl) resEl.textContent = `✅ متصل بنجاح! كرت الشاشة: ${j.gpu} · الموديلات: ${(j.models || []).join(" + ")}`;
-            showToast("🚀 تم ربط سيرفر الـ GPU السحابي المجاني v2.0 بنجاح!");
-          } else throw new Error("not ok");
-        } catch (_) {
-          if (resEl) resEl.textContent = "⚠️ تم حفظ الرابط، وتأكد من تشغيل خلية سيرفر كميت على Kaggle أو Colab أولًا.";
-        }
+          if (j && j.ok) { if (resEl) resEl.textContent = `✅ متصل بنجاح! GPU: ${j.gpu}`; showToast("🚀 تم ربط سيرفر الـ GPU بنجاح!"); }
+          else throw new Error("not ok");
+        } catch (_) { if (resEl) resEl.textContent = "⚠️ تم حفظ الرابط — تأكد من تشغيل الخلية على Kaggle/Colab."; }
       };
     }
     const clearGpu = document.getElementById("clearGpuBtn");
     if (clearGpu) clearGpu.onclick = () => { setGpuUrl(""); showToast("تم فصل سيرفر الـ GPU."); render(); };
   }
 
-  /* =========================================================================
-   * MASTER RENDER & BOOTSTRAP
-   * ========================================================================= */
   function render() {
     const app = document.getElementById("app");
     if (!app) return;
     if (ACTIVE_TAB === "autopilot") app.innerHTML = renderAutopilotTab();
+    else if (ACTIVE_TAB === "director") app.innerHTML = renderDirectorTab();
     else if (ACTIVE_TAB === "cast") app.innerHTML = renderCastTab();
     else if (ACTIVE_TAB === "locations") app.innerHTML = renderLocationsTab();
     else if (ACTIVE_TAB === "wardrobe") app.innerHTML = renderWardrobeTab();
     else if (ACTIVE_TAB === "scenes") app.innerHTML = renderScenesTab();
-    else if (ACTIVE_TAB === "director") app.innerHTML = renderDirectorTab();
     else if (ACTIVE_TAB === "prompts") app.innerHTML = renderPromptsTab();
     else if (ACTIVE_TAB === "cloudgpu") app.innerHTML = renderCloudGpuTab();
     wireTabEvents();
@@ -2273,18 +2562,20 @@ ${scTxt}`;
   function updateOnlineBadge() {
     const b = document.getElementById("netBadge");
     if (!b) return;
-    b.textContent = navigator.onLine ? "🌐 أونلاين (AI + FLUX.2)" : "📴 أوفلاين (استوديو محلي)";
+    b.textContent = navigator.onLine ? "🌐 أونلاين (AI + FLUX)" : "📴 أوفلاين (محلي)";
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".stab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        window.KEMET_ENGINE?.stopPlayback();
-        ACTIVE_TAB = btn.dataset.tab;
-        document.querySelectorAll(".stab").forEach((x) => x.classList.toggle("active", x === btn));
-        render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("globalStopAudioBtn")?.addEventListener("click", () => {
+      window.KEMET_ENGINE?.stopPlayback();
+      window.KEMET_AUDIO?.stopAll();
+      ACTIVE_PREVIEW_TAG = "";
+      showToast("⏹️ تم إيقاف كل الأصوات والعروض فورًا.");
+      render();
     });
 
     document.getElementById("exportProjBtn")?.addEventListener("click", () => {
@@ -2293,7 +2584,7 @@ ${scTxt}`;
       a.href = URL.createObjectURL(blob);
       a.download = `kemet-series-s${PROJECT.seasonNumber || 1}-ep${PROJECT.episodeNumber || 1}.json`;
       a.click();
-      showToast("💾 تم حفظ ملف المسلسل بالكامل (جاهز للميموري كارد)!");
+      showToast("💾 تم حفظ ملف المسلسل!");
     });
 
     document.getElementById("importProjInp")?.addEventListener("change", async (ev) => {
@@ -2305,9 +2596,9 @@ ${scTxt}`;
           PROJECT = ensureProjectDefaults(parsed);
           SELECTED_SCENE_IDX = 0;
           saveProject();
-          showToast(`📂 تم فتح المسلسل «${PROJECT.seriesTitle}» بنجاح!`);
+          showToast(`📂 تم فتح المسلسل «${PROJECT.seriesTitle}»!`);
           render();
-        } else showToast("⚠️ هذا الملف ليس ملف مشروع كميت صحيح.");
+        } else showToast("⚠️ ملف غير صالح.");
       } catch (_) { showToast("⚠️ تعذر قراءة ملف JSON."); }
     });
 
