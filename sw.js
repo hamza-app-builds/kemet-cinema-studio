@@ -1,4 +1,4 @@
-const CACHE = "kemet-cinema-v20261225c24";
+const CACHE = "kemet-cinema-v20261225c25";
 const ASSETS = [
   "./",
   "./index.html",
@@ -51,24 +51,42 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+function isCacheableAsset(request, url) {
+  if (request.mode === "navigate") return true;
+  // Cache only versioned/static app resources. Never cache arbitrary same-origin
+  // GETs (which may contain private account or user-specific data).
+  if (!/\\.(?:css|js|mjs|json|webmanifest|svg|png|jpe?g|webp|gif|woff2?)$/i.test(url.pathname)) return false;
+  return true;
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.pathname.includes("/api/") || url.pathname.includes("/downloads/") || url.origin !== location.origin) return;
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  if (url.pathname.includes("/api/") || url.pathname.includes("/downloads/")) return;
+  if (!isCacheableAsset(e.request, url)) return;
+
   e.respondWith(
-    caches.open(CACHE).then((c) =>
-      fetch(e.request)
-        .then((res) => { if (res && res.ok) c.put(e.request, res.clone()); return res; })
-        .catch(() => c.match(e.request).then((hit) => {
+    caches.open(CACHE).then(async (cache) => {
+      try {
+        const response = await fetch(e.request);
+        const cacheControl = response.headers.get("Cache-Control") || "";
+        if (response.ok && !/\\b(?:private|no-store)\\b/i.test(cacheControl)) {
+          await cache.put(e.request, response.clone());
+        }
+        return response;
+      } catch (_) {
+        const hit = await cache.match(e.request);
         if (hit) return hit;
-        // Return the app shell only for page navigations; never disguise a missing
-        // script, stylesheet, image, or data file as HTML.
-        if (e.request.mode === "navigate") return c.match("./index.html");
+        if (e.request.mode === "navigate") {
+          const shell = await cache.match("./index.html");
+          if (shell) return shell;
+        }
         return new Response("Offline: this resource is not cached.", {
           status: 504,
           statusText: "Gateway Timeout",
           headers: { "Content-Type": "text/plain; charset=utf-8" }
         });
-      }))
-    )
+      }
+    })
   );
 });
