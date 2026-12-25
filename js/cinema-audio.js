@@ -29,6 +29,22 @@
   let syntheticTalkUntil = 0;
   let currentPlayingTag = "";
 
+  // Conservative per-tab reservation: stay below Azure Speech F0's 20 requests/60s.
+  // Provider-side limits remain authoritative across tabs/devices.
+  let azureSpeechRequests = [];
+  let azureSpeechQueue = Promise.resolve();
+  function reserveAzureSpeechRequest() {
+    const reservation = azureSpeechQueue.then(() => {
+      const now = Date.now();
+      azureSpeechRequests = azureSpeechRequests.filter((stamp) => now - stamp < 60000);
+      if (azureSpeechRequests.length >= 18) return false;
+      azureSpeechRequests.push(now);
+      return true;
+    });
+    azureSpeechQueue = reservation.then(() => undefined, () => undefined);
+    return reservation;
+  }
+
   const MIX = {
     dialogueVol: 1.0,
     musicVol: 0.45,
@@ -458,7 +474,8 @@
       try {
         const voiceName = vp.gender === "female" ? "ar-EG-SalmaNeural" : "ar-EG-ShakirNeural";
         const xmlText = clean.slice(0, 3000).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-        const ssml = `<speak version="1.0" xml:lang="ar-EG"><voice name="${voiceName}">${xmlText}</voice></speak>`;
+        const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ar-EG"><voice name="${voiceName}">${xmlText}</voice></speak>`;
+        if (await reserveAzureSpeechRequest()) {
         const response = await fetch(`https://${azureRegion}.tts.speech.microsoft.com/cognitiveservices/v1`, {
           method: "POST",
           headers: {
@@ -480,6 +497,9 @@
           }
         } else if (response.status === 401 || response.status === 403) {
           console.warn("Azure Speech key/region rejected; no paid fallback will be attempted.");
+        }
+        } else {
+          console.warn("Azure Speech F0 per-tab safety limit reached; using a local speech engine.");
         }
       } catch (_) {
         // Continue only to local/native/browser speech engines; never switch to a paid cloud provider.
