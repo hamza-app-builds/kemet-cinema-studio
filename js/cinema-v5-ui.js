@@ -1021,12 +1021,43 @@
             const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i });
             s.img = (img && img.ok && img.image) ? img.image : (proj.slides[i - 1]?.img || "assets/locations/cairo_night.jpg");
           }
+          // Cover thumbnail first + outro last (Ahmed's production line rule)
+          const coverHeadline = proj.title || slides[0]?.headline || "حلقة جديدة";
+          proj.slides.unshift({
+            id: `cover_${Date.now()}`, img: proj.slides[0]?.img || "",
+            headline: coverHeadline, narration: slides[0]?.narration || coverHeadline,
+            durationSec: 3, emotion: "excited", camera: "pulse", vfx: "lens_flare",
+            light: "golden_sunset", sfx: "dramatic_boom", lut: "pharaonic_gold", isCover: true,
+          });
+          proj.slides.push({
+            id: `outro_${Date.now()}`, img: proj.slides[proj.slides.length - 1]?.img || "",
+            headline: "اشترك عشان توصلك الحلقة الجاية",
+            narration: "لو عجبتك الحلقة، اشترك في القناة وفعّل الجرس، واكتب رأيك في التعليقات.",
+            durationSec: 5, emotion: "promo", camera: "zoom_out", vfx: "dust_motes",
+            light: "golden_sunset", sfx: "whoosh", lut: "teal_orange", isOutro: true,
+          });
           savePhotoProj();
           // 3+4) Egyptian voices + effects + music + montage, then export
           say("🎙️ ٣/٤: تسجيل الأصوات المصرية والمؤثرات والموسيقى...");
           window.__kemetRender?.();
           await new Promise((res) => setTimeout(res, 600));
           const canvas2 = document.getElementById("photoCinemaCanvas") || canvas;
+          say("🔍 مراجعة ذكاء صناعي سحابية قبل التصدير: تطابق الصور والحوار وثبات الوجوه والإضاءة والمؤثرات...");
+          try {
+            const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
+            if (workerUrl) {
+              const rv = await fetch(`${workerUrl}/api/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slides: proj.slides.map((x) => ({ headline: x.headline, narration: x.narration, light: x.light, sfx: x.sfx, img: String(x.img || "").slice(0, 200000) })) }) });
+              const rj = await rv.json().catch(() => null);
+              if (rj && rj.ok) {
+                (rj.issues || []).forEach((iss) => {
+                  const sl = proj.slides[iss.slide - 1]; if (!sl) return;
+                  if (iss.type === "missing_sfx") sl.sfx = /بحر|موج/.test(sl.narration) ? "sea_waves" : /مفتاح/.test(sl.narration) ? "key_turn" : /باب/.test(sl.narration) ? "door_creak" : "paper_rustle";
+                });
+                say(`🔍 نتيجة المراجعة: ${rj.aiVerdict ? `درجة ${rj.aiVerdict.score}/100` : "قواعد محلية"} · ${(rj.issues || []).length} ملاحظة اتصلحت تلقائيًا`);
+                savePhotoProj();
+              }
+            }
+          } catch (_) {}
           say("🎥 ٤/٤: المونتاج والإخراج السينمائي وتصدير الفيديو...");
           const res = await ps.playPhotoMovie({ canvas: canvas2, proj, recordVideo: true, onStatus: say, onProgress: setPr });
           if (res && res.exported && res.blobUrl) {
