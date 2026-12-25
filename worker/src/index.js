@@ -332,6 +332,7 @@ export default {
         .replace(/^\s*[\u0600-\u06FF]{2,14}\s*[:：]\s*/,"")
         .replace(/https?:\/\/\S+/g," ")
         .replace(/[A-Za-z][A-Za-z0-9_'\-]*/g," ")
+        .replace(/[0-9]/g,(d)=>"٠١٢٣٤٥٦٧٨٩"[d]) // c29 western digits -> Arabic-Indic so TTS reads them, not gaps
         .replace(/[#*_`~>|\\]/g," ")
         .replace(/[^\u0600-\u06FF\u0660-\u0669\s.،؟!…:؛\-]/g," ")
         .replace(/\s+([.،؟!…:؛])/g,"$1").replace(/\s+/g," ").trim();
@@ -739,6 +740,7 @@ export default {
         .replace(/^\s*[\u0600-\u06FF]{2,14}\s*[:：]\s*/,"")
         .replace(/https?:\/\/\S+/g," ")
         .replace(/[A-Za-z][A-Za-z0-9_'\-]*/g," ")
+        .replace(/[0-9]/g,(d)=>"٠١٢٣٤٥٦٧٨٩"[d]) // c29 western digits -> Arabic-Indic so TTS reads them, not gaps
         .replace(/[#*_`~>|\\]/g," ")
         .replace(/[^\u0600-\u06FF\u0660-\u0669\s.،؟!…:؛\-]/g," ")
         .replace(/\s+([.،؟!…:؛])/g,"$1").replace(/\s+/g," ").trim().slice(0, 600);
@@ -746,6 +748,23 @@ export default {
       const persona = EGYPTIAN_VOICES.find((v) => v.id === voiceId) || EGYPTIAN_VOICES[0];
       // Circuit breaker: Gemini TTS currently times out at 15s on every line,
       // so one failure skips it for an hour instead of stalling every slide.
+      // c29: Edge ar-EG neural FIRST (natural Egyptian, deterministic, never
+      // reads instructions/foreign words); Gemini TTS only as fallback.
+      try {
+        const rate = /whisper|sad/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 10 : 4;
+        const pitch = /whisper|sad|mystery/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 4 : 0;
+        let shakirDown=false;
+        try { shakirDown = !!(env.KEMET_KV && await env.KEMET_KV.get("tts:shakir-down")); } catch(_){}
+        const candidates = /^ar-[A-Z]{2}-[A-Za-z]+Neural$/.test(String(bodyEdgeVoice||"")) ? [bodyEdgeVoice]
+          : persona.gender === "male" ? (shakirDown ? ["ar-LB-RamiNeural"] : ["ar-EG-ShakirNeural","ar-LB-RamiNeural"]) : ["ar-EG-SalmaNeural"];
+        let lastErr=null;
+        for (const edgeVoice of candidates) {
+          try { const mp3 = await edgeTts(text, edgeVoice, rate, pitch);
+            return new Response(mp3, { status: 200, headers: { "Content-Type": "audio/mpeg", "X-Kemet-Voice": persona.id, "X-Kemet-Engine": "edge-" + edgeVoice, ...CORS } });
+          } catch(e){ lastErr=e; if(edgeVoice==="ar-EG-ShakirNeural" && env.KEMET_KV) { try{ await env.KEMET_KV.put("tts:shakir-down", String(Date.now()), {expirationTtl:3600}); }catch(_){} } }
+        }
+        /* c29: fall through to Gemini TTS below */
+      } catch (e) { try { if (env.KEMET_KV) await env.KEMET_KV.put("tts:edge-last-error", String(e).slice(0,200), { expirationTtl: 3600 }); } catch (__) {} }
       let geminiDown = false;
       try { geminiDown = !!(env.KEMET_KV && await env.KEMET_KV.get("tts:gemini-down-v2")); } catch (_) {}
       if (env.GEMINI_API_KEY && !geminiDown) {
@@ -794,22 +813,6 @@ export default {
           try { if (env.KEMET_KV) await env.KEMET_KV.put("tts:gemini-down-v2", String(Date.now()), { expirationTtl: 3600 }); } catch (__) {}
         }
       }
-      // Edge ar-EG neural (Salma/Shakir) before robotic Google fallback.
-      try {
-        const rate = /whisper|sad/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 10 : 4;
-        const pitch = /whisper|sad|mystery/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 4 : 0;
-        let shakirDown=false;
-        try { shakirDown = !!(env.KEMET_KV && await env.KEMET_KV.get("tts:shakir-down")); } catch(_){}
-        const candidates = /^ar-[A-Z]{2}-[A-Za-z]+Neural$/.test(String(bodyEdgeVoice||"")) ? [bodyEdgeVoice]
-          : persona.gender === "male" ? (shakirDown ? ["ar-LB-RamiNeural"] : ["ar-EG-ShakirNeural","ar-LB-RamiNeural"]) : ["ar-EG-SalmaNeural"];
-        let lastErr=null;
-        for (const edgeVoice of candidates) {
-          try { const mp3 = await edgeTts(text, edgeVoice, rate, pitch);
-            return new Response(mp3, { status: 200, headers: { "Content-Type": "audio/mpeg", "X-Kemet-Voice": persona.id, "X-Kemet-Engine": "edge-" + edgeVoice, ...CORS } });
-          } catch(e){ lastErr=e; if(edgeVoice==="ar-EG-ShakirNeural" && env.KEMET_KV) { try{ await env.KEMET_KV.put("tts:shakir-down", String(Date.now()), {expirationTtl:3600}); }catch(_){} } }
-        }
-        throw lastErr || new Error("edge failed");
-      } catch (e) { try { if (env.KEMET_KV) await env.KEMET_KV.put("tts:edge-last-error", String(e).slice(0,200), { expirationTtl: 3600 }); } catch (__) {} }
       text = text.slice(0, 200);
       try {
         const r = await fetch(`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(text)}`, {
