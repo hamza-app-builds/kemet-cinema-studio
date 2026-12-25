@@ -7,8 +7,8 @@
  *   GET  /api/quota       -> Daily free quota counters & configured providers
  *   POST /api/plan        -> 1-Prompt -> Structured JSON (Gemini -> Groq -> Workers AI)
  *   POST /api/image       -> Cloudflare Workers AI FLUX.1 schnell
- *   POST /api/video       -> Hugging Face ZeroGPU Space Wan 2.2 / LTX job submit & status
- *   POST /api/proxy-fetch -> CORS-safe fetch for remote .zip prompt packs & watermark URLs
+ *   POST /api/video       -> disabled until non-billable inference is verified
+ *   POST /api/proxy-fetch -> disabled until SSRF-safe allowlisting is implemented
  * ========================================================================= */
 const CORS = {
   "Access-Control-Allow-Origin": "*",
