@@ -476,6 +476,43 @@
       } catch (_) {}
     }
 
+    // 2.5 Azure Speech F0 — native Egyptian Arabic Neural voices (Salma/Shakir).
+    // BYOK: region|subscription-key is kept on this device. F0 has 500k chars/month.
+    const azureParts = String(window.KEMET_ACCOUNTS?.getProviderValue?.("azure_speech") || "").split("|");
+    const azureRegion = (azureParts[0] || "").trim().toLowerCase();
+    const azureKey = (azureParts[1] || "").trim();
+    if (/^[a-z0-9-]{3,40}$/.test(azureRegion) && azureKey.length >= 20) {
+      try {
+        const voiceName = vp.gender === "female" ? "ar-EG-SalmaNeural" : "ar-EG-ShakirNeural";
+        const xmlText = clean.slice(0, 3000).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+        const ssml = `<speak version="1.0" xml:lang="ar-EG"><voice name="${voiceName}">${xmlText}</voice></speak>`;
+        const response = await fetch(`https://${azureRegion}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+          method: "POST",
+          headers: {
+            "Ocp-Apim-Subscription-Key": azureKey,
+            "Content-Type": "application/ssml+xml",
+            "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
+          },
+          body: ssml,
+          signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
+        });
+        if (response.ok) {
+          const audioBytes = await response.arrayBuffer();
+          if (audioBytes.byteLength > 1000) {
+            const decoded = await ac.decodeAudioData(audioBytes);
+            ttsBufferCache.set(cacheKey, decoded);
+            window.KEMET_ACCOUNTS?.recordQuotaUse?.("azure_speech", clean.length);
+            const spoken = await playBufferThroughDSP(decoded);
+            return finishSpeech(spoken.durationMs, true);
+          }
+        } else if (response.status === 401 || response.status === 403) {
+          console.warn("Azure Speech key/region rejected; no paid fallback will be attempted.");
+        }
+      } catch (_) {
+        // Continue only to local/native/browser speech engines; never switch to a paid cloud provider.
+      }
+    }
+
     // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts (12s timeout + silence trim + cache!)
     const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
     if (workerUrl) {
