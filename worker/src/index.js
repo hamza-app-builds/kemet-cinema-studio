@@ -114,9 +114,6 @@ export default {
           openrouter: { configured: !!openrouterKey, limit: 50 },
           workers_ai_flux: { configured: !!env.AI, limit: 173, unit: "images/day (10,000 neurons)" },
           hf_video: { configured: !!env.HF_TOKEN, limit: 5, unit: "ZeroGPU clips/day" },
-          meta_ai_image: { configured: !!env.META_API_KEY, note: "Meta Muse Image API $0.01/image - disabled by no-spending rule until Ahmed approves" },
-          claude: { configured: !!env.ANTHROPIC_API_KEY, note: "Claude API has no free tier" },
-          openai: { configured: !!env.OPENAI_API_KEY, note: "OpenAI API has no general free tier" },
           mistral: { configured: !!env.MISTRAL_API_KEY, limit: "$10/month free API credits" },
           nvidia_nim: { configured: !!env.NVIDIA_API_KEY, limit: "free developer tier, ~40 RPM" },
           sambanova: { configured: !!env.SAMBANOVA_API_KEY, limit: "20 req/day free, no card" },
@@ -191,28 +188,6 @@ export default {
         } catch (_) {}
       }
 
-      // Tier 3b: Claude (only if Ahmed adds a paid key - no free tier exists)
-      if (env.ANTHROPIC_API_KEY) {
-        try {
-          const r = await fetch("https://api.anthropic.com/v1/messages", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-            body: JSON.stringify({ model: "claude-sonnet-4-5", max_tokens: 4096, system: sys, messages: [{ role: "user", content: prompt }] }),
-          });
-          if (r.ok) { const j = await r.json(); const raw = (j?.content?.[0]?.text || "").replace(/```json|```/g, "").trim(); return json({ ok: true, provider: "Claude", plan: JSON.parse(raw) }); }
-        } catch (_) {}
-      }
-      // Tier 3c: OpenAI / ChatGPT (only if Ahmed adds a paid key)
-      if (env.OPENAI_API_KEY) {
-        try {
-          const r = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
-            body: JSON.stringify({ model: "gpt-4o-mini", response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: prompt }] }),
-          });
-          if (r.ok) { const j = await r.json(); return json({ ok: true, provider: "OpenAI", plan: JSON.parse(j.choices[0].message.content) }); }
-        } catch (_) {}
-      }
       // Free cloud engines (OpenAI-compatible): Mistral / NVIDIA NIM / SambaNova
       for (const eng of [
         { key: env.MISTRAL_API_KEY, name: "Mistral Free", url: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest" },
@@ -256,18 +231,6 @@ export default {
       const tried = [];
       const planQuality = (p) => Array.isArray(p?.slides) && p.slides.length >= 6 && p.slides.filter((s)=>String(s.dialogue||"").length>8).length >= 3 && Array.isArray(p.characters) && p.characters.length >= 1;
       const tfetch = (u,o) => fetch(u, { ...o, signal: AbortSignal.timeout(30000) });
-      // Source 1: Meta AI (Muse Image) - only with a key Ahmed approves paying for
-      if (env.META_API_KEY) {
-        tried.push("meta_ai");
-        try {
-          const r = await fetch("https://api.meta.ai/v1/images/generations", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.META_API_KEY}` },
-            body: JSON.stringify({ model: "muse-image-2.0", prompt, n: 1 }),
-          });
-          if (r.ok) { const j = await r.json(); const img = j?.data?.[0]?.b64_json ? `data:image/png;base64,${j.data[0].b64_json}` : j?.data?.[0]?.url; if (img) return json({ ok: true, provider: "Meta AI Muse Image", image: img, tried }); }
-        } catch (_) {}
-      }
       // Source 2: Cloudflare FLUX.1 schnell (free daily quota)
       if (env.AI) {
       tried.push("cloudflare_flux");
@@ -294,7 +257,7 @@ export default {
     }
 
     // 4) POST /api/video — Auto-switching video sources with face lock
-    // Order: HF Wan 2.2 -> HF LTX -> (Meta Muse Video if key) -> cinematic stills fallback in site.
+    // Free-only order: Hugging Face inference; otherwise return a clear unavailable response.
     // Face consistency: reference image + character DNA + fixed seed ride every request.
     if (url.pathname === "/api/video" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
@@ -303,9 +266,8 @@ export default {
       const providers = [
         { name: "HF Wan 2.2", model: "Wan-AI/Wan2.2-T2V-A14B", free: true },
         { name: "HF LTX-Video", model: "Lightricks/LTX-Video", free: true },
-        { name: "Meta Muse Video", model: "muse-video-2.0", free: false },
       ];
-      if (!env.HF_TOKEN && !env.META_API_KEY) return json({ ok: false, error: "No video source linked yet (HF_TOKEN free / Meta paid)", providers: providers.map(p=>p.name), fallback: "cinematic_stills" }, 503);
+      if (!env.HF_TOKEN) return json({ ok: false, error: "No free video provider configured; no paid fallback is permitted.", providers: providers.map(p=>p.name), fallback: "cinematic_stills" }, 503);
       const model = body.model || providers[0].model;
       try {
         const r = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
