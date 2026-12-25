@@ -201,7 +201,7 @@
         headline: s.headline || s.title || `مشهد ${i + 1}`,
         narration: s.narration || s.line || s.text || "",
         dialogue: s.dialogue || "",
-        durationSec: Number(s.durationSec || s.duration_sec || 0) || 0,
+        durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 8) || 8),
         narratorId: s.narratorId || "",
         emotion: s.emotion || "dramatic",
         camera: s.camera || (i % 2 === 0 ? "zoom_in" : "pan_left"),
@@ -1083,13 +1083,22 @@
           proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
           const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
           const mgrNarr=document.getElementById("mgrNarrator")?.value; proj.narratorId = mgrNarr==="female" ? "N_F01" : mgrNarr==="male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01"); proj.aspect = document.getElementById("mgrAspect")?.value || "16:9";
-          const slides = plan.slides.slice(0, 12);
+          let slides = plan.slides.slice(0, 12);
+          if (slides.length < 8) {
+            const sentences = txt.split(/[.!؟\n،]/).map((x)=>x.trim()).filter((x)=>x.length>12);
+            const shots = ["wide establishing shot of the location","medium shot, character enters","close-up on hands and the key object","two-shot dialogue, mother warns her","over-shoulder shot at the wooden door","close-up face reaction, suspense","interior reveal shot, old photo and letter","final close-up, open question look to camera"];
+            slides = shots.map((sh,i)=>({ headline: sentences[i]?.slice(0,60) || `مشهد ${i+1}`,
+              narration: sentences[i] || slides[0]?.narration || txt.slice(0,120),
+              dialogue: i===3 ? "الأم: ما تفتحيش الباب ده يا ليلى. ليلى: لازم أعرف الحقيقة يا ماما." : "",
+              imagePromptEn: `${sh}. ${sentences[i]||txt.slice(0,160)}`, durationSec: 8,
+              sfx: /بحر/.test(sentences[i]||"") ? "sea_waves" : /باب/.test(sentences[i]||"") ? "door_creak" : /مفتاح/.test(sentences[i]||"") ? "key_turn" : /ورق|جواب/.test(sentences[i]||"") ? "paper_rustle" : "none" }));
+          }
           proj.slides = slides.map((s, i) => ({
             id: `one_${Date.now()}_${i}`, img: "",
             headline: s.headline || s.title || `مشهد ${i + 1}`,
             narration: s.narration || s.line || s.text || "",
             dialogue: s.dialogue || "",
-            durationSec: Number(s.durationSec || s.duration_sec || 0) || 0,
+            durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 8) || 8),
             emotion: s.emotion || "dramatic",
             camera: s.camera || (i % 2 ? "pan_left" : "slow_zoom_in"),
             vfx: s.vfx || "dust_motes", light: s.light || "dawn_gold",
@@ -1105,7 +1114,7 @@
             say(`🎨 ٢/٤: توليد صورة المشهد ${i + 1}/${proj.slides.length} سينمائيًا...`);
             setPr(Math.round(15 + (i / proj.slides.length) * 55));
             const prompt = `SAME EXACT CHARACTER in every shot of this episode: ${dna}. Same face, same hair, same wardrobe, same location style, same time of day and lighting as shot 1. Only the action changes: ${s.imagePromptEn || s.headline}. Photorealistic 35mm Egyptian cinema still, no text, no watermark, no different person`;
-            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 });
+            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i * 17 });
             s.img = (img && img.ok && img.image) ? img.image : (proj.slides[i - 1]?.img || "assets/locations/cairo_night.jpg");
           }
           // Cover thumbnail first + outro last (Ahmed's production line rule)
