@@ -325,7 +325,7 @@ export default {
       if (!prompt) return json({ ok: false, error: "Empty prompt" }, 400);
 
       const tried = [];
-      const planQuality = (p) => Array.isArray(p?.slides) && p.slides.length >= 6 && p.slides.filter((s)=>String(s.dialogue||"").length>8).length >= 3 && Array.isArray(p.characters) && p.characters.length >= 1 && new Set(p.slides.map((s)=>String(s.imagePromptEn||"").slice(0,90))).size >= p.slides.length - 1;
+      const planQuality = (p) => Array.isArray(p?.slides) && p.slides.length >= 6 && p.slides.filter((s)=>String(s.dialogue||"").length>8).length >= 3 && Array.isArray(p.characters) && p.characters.length >= 1 && new Set(p.slides.map((s)=>String(s.imagePromptEn||"").slice(0,90))).size >= p.slides.length - 1 && p.slides.filter((s)=>String(s.imagePromptEn||"").length>=30 && !/same characters\/wardrobe/.test(String(s.imagePromptEn||""))).length >= Math.min(4,p.slides.length);
       const normalizePlan = (p) => { try {
         const vertical = /9:16|عمودي|ريلز|reels|shorts/i.test(prompt);
         p.aspect = vertical ? "9:16" : "16:9";
@@ -353,7 +353,7 @@ export default {
           const keep=parts.filter(x=>/age|years|hair|wearing|shirt|dress|sweater|jeans|pants|galabeya|accessory|locket|wristband|skin/i.test(x));
           return (keep.length?keep:parts).join(", ").slice(0,68); };
         chars.forEach(c=>{ c.visual_dna_en=compactDna(c); });
-        const sig=chars.slice(0,2).map(c=>String(c.wardrobe||c.visual_dna_en||"").replace(/[\u0600-\u06FF]+/g,"").slice(0,55)).filter(Boolean).join(" + ");
+        const sig=chars.slice(0,2).map(c=>String((c.visual_dna_en||"")+", "+(c.wardrobe||"")).replace(/[\u0600-\u06FF]+/g,"").replace(/\s+/g," ").replace(/,\s*$/,"").slice(0,62)).filter(Boolean).join(" AND ");
         const locShort=String(p.locations?.[0]?.description_en||"").replace(/[\u0600-\u06FF]+/g,"").slice(0,60);
         const lightCount={}; slides.forEach(x=>{ if(x.light) lightCount[x.light]=(lightCount[x.light]||0)+1; });
         let lockedLight=Object.entries(lightCount).sort((a,b)=>b[1]-a[1])[0]?.[0]||"dawn_gold";
@@ -373,7 +373,7 @@ export default {
           "silhouette against window light",
         ];
         slides.forEach((x,i)=>{ x.lut=lockedLut; x.light=lockedLight;
-          x.seed=baseSeed+i*131;
+          x.seed=baseSeed; // c27 same seed every slide locks face/wardrobe; shot+action vary composition
           x.shot=SHOTS[i%SHOTS.length];
           let ip=String(x.imagePromptEn||"")
             .replace(/[\u0600-\u06FF]+/g," ")
@@ -384,23 +384,25 @@ export default {
             .replace(/do not add headscarf hat or glasses,?/gi,"").replace(/wide 16:9 composition,?/gi,"")
             .replace(/no text,? no watermark/gi,"").replace(/\s+/g," ").trim();
           // Drop any clause that just repeats DNA/wardrobe; keep the action.
-          ip=ip.split(",").map(t=>t.trim()).filter(t=>t.length>3 && !/oval face|square face|button nose|straight nose|olive skin|tan skin|brown eyes|dark eyes/i.test(t)).join(", ").slice(0,150);
-          x.imagePromptEn=`${x.shot}: ${ip||"Egyptian drama moment"}. Same people: ${sig}. ${locShort}. Warm-gold/cold-blue palette, photorealistic 16:9, no text`.slice(0,255);
+          ip=ip.split(",").map(t=>t.trim()).filter(t=>t.length>3 && !/oval face|square face|button nose|straight nose|olive skin|tan skin|brown eyes|dark eyes/i.test(t)).join(", ").slice(0,105);
+          const FALLBACK_ACTIONS=["discovering a mysterious old object, shocked expressions","standing before a locked old door, whispering","turning a rusty key in an old lock, tense hands","door opening slowly, golden light spilling out, amazed faces","finding an old wooden box, hesitating to open it","looking at each other, deciding what to do next","walking slowly toward bright window light","holding an old photograph, tears in eyes","embracing in relief, warm smiles","staring at camera, cliffhanger question moment"];
+          if(ip.length<25) ip=FALLBACK_ACTIONS[i%FALLBACK_ACTIONS.length];
+          x.imagePromptEn=`${x.shot} of ${sig}: ${ip}. ${locShort}. Exactly same faces, hair and outfit colors, never change clothes. Photorealistic 16:9, no text`.slice(0,255);
           // Dialogue spoken by its character; short narration lead-in only,
           // so one voice does not robot-read two long paragraphs per slide.
           const sp=chars.find(c=>c.id===x.speakerId)||chars[i%Math.max(1,chars.length)]||{};
           x.speakerId=sp.id||""; x.speakerName=sp.name||"";
           x.voice=sp.gender==="male"?"shakir":"salma";
-          if(x.dialogue && String(x.narration||"").length>95) x.narration=String(x.narration).slice(0,95).replace(/\s+\S*$/,"")+"…";
+          if(x.dialogue && String(x.narration||"").length>70) x.narration=String(x.narration).slice(0,70).replace(/\s+\S*$/,"")+"…";
           const spoken=(String(x.narration||"")+" "+String(x.dialogue||"")).trim().length;
-          x.durationSec=Math.min(12,Math.max(5,Math.round(spoken/13)||8));
+          x.durationSec=Math.min(11,Math.max(5,Math.round(spoken/15)||8));
         });
         const q = slides.map(x=>String(x.dialogue||"")).find(t=>t.includes("؟")) || slides.map(x=>String(x.narration||"")).find(t=>t.includes("؟")) || ((p.title||"إيه السر")+"؟");
         if (!p.cover || !p.cover.imagePromptEn) p.cover = { headline: q, title: p.title||"", imagePromptEn: "cinematic movie poster, two big faces in conflict close-up, " + chars.slice(0,2).map(c=>c.visual_dna_en||c.wardrobe||"").join(" AND ") + ", locked warm-gold and cold-blue palette, recurring motif object between them, wide 16:9, no text" };
         else if (!String(p.cover.headline||"").includes("؟")) p.cover.headline = q;
       } catch(e){ p._normalizeError=String(e).slice(0,160); } return p; };
       const tfetch = (u,o,ms=20000) => fetch(u, { ...o, signal: AbortSignal.timeout(ms) });
-      const sys = `You are KEMET Egyptian Cinema AI Director. Return ONLY valid JSON (no markdown). Turn the user's complete production prompt into a ready episode: 6-10 shots, each 5-10 seconds, hook in shot 1, emotional arc, Egyptian dialect narration/dialogue exactly in the user's spirit. CRITICAL: every narration must be a FULL spoken sentence of 15-25 Egyptian words telling that beat of the story, never a fragment or title. Headlines 2-5 words. Dialogue lines full sentences too.  SERIES: if the prompt is a series in parts/episodes, split into episodes each with its own slides, same characters/locations/palette, each episode ends with a hook for the next; return episodes array plus slides of episode 1. STYLE RECIPE (from reference story channels Ahmed chose): horizontal 16:9 story episode; slide 1 is a HOOK from the climax ending with an open question, then linear story; only 2-3 repeated locations; ONE locked color palette (warm gold for safety/home vs cold blue for danger/night) in every imagePromptEn; each character has a fixed color-coded wardrobe + signature accessory repeated verbatim; one recurring visual motif object linking start to end; one shot per narration sentence, medium/close shots, slow camera only (slow_zoom_in/pan_left/pan_right/zoom_out); single narrator voice, dialogue short and connected; music low under voice; cover = one conflict moment, two big faces, title 3-5 words. CONTINUITY IS MANDATORY: ONE main location and ONE time of day/lighting for the whole episode unless the prompt explicitly moves; imagePromptEn must be SHORT English ACTION ONLY (max 25 words: who does what with which object, where) with a DIFFERENT action and composition every slide, never repeat DNA/wardrobe inside it (the system appends the locked look); visual_dna_en compact English (age, hair, skin, exact wardrobe colors, signature accessory, max 12 words) and written in ENGLISH ONLY (age, face shape, eyes, nose, hair, skin tone, exact wardrobe colors, signature accessory), never Arabic, because image models ignore Arabic. Every slide MUST have dialogue with speakerId alternating between characters like a real conversation: a full Egyptian spoken line by the character that continues the previous line like a real conversation, and narration must flow into dialogue as one connected story, never isolated fragments. Choose per shot: camera (slow_zoom_in|zoom_out|pan_left|pan_right|dolly_dramatic|handheld_action), vfx (dust_motes|rain|fog_smoke|lens_flare|film_grain|none), light (dawn_gold|golden_sunset|neon_pulse|fire_flicker|none), sfx (sea_waves|key_turn|door_creak|paper_rustle|wind_desert|heartbeat|thunder_clap|dramatic_boom|none), lut (teal_orange|saidi_warm|dark_cinema|pharaonic_gold), emotion (dramatic|excited|sad|mystery|whisper|promo), musicMood (sad_ney|saidi_oud|drama_tense|horror_drone|romance_strings|shaabi_beat). Schema: {"title":"","aspect":"16:9","musicMood":"sad_ney","characters":[{"id":"c1","name":"","gender":"female|male","role":"","visual_dna_en":"","wardrobe":"","seed":441821}],"locations":[{"id":"l1","name":"","description_en":"","time":"","mood":""}],"slides":[{"headline":"","narration":"","dialogue":"","speakerId":"c1","durationSec":8,"emotion":"dramatic","camera":"slow_zoom_in","vfx":"dust_motes","light":"dawn_gold","sfx":"sea_waves","lut":"teal_orange","imagePromptEn":"photorealistic 35mm Egyptian cinema still, same characters/wardrobe, no text","motionPromptEn":""}]}`;
+      const sys = `You are KEMET Egyptian Cinema AI Director. Return ONLY valid JSON (no markdown). Turn the user's complete production prompt into a ready episode: 6-10 shots, each 5-10 seconds, hook in shot 1, emotional arc, Egyptian dialect narration/dialogue exactly in the user's spirit. CRITICAL: every narration must be a FULL spoken sentence of 10-16 Egyptian words telling that beat of the story, never a fragment or title. Headlines 2-5 words. Dialogue lines full sentences of 8-14 Egyptian words too.  SERIES: if the prompt is a series in parts/episodes, split into episodes each with its own slides, same characters/locations/palette, each episode ends with a hook for the next; return episodes array plus slides of episode 1. STYLE RECIPE (from reference story channels Ahmed chose): horizontal 16:9 story episode; slide 1 is a HOOK from the climax ending with an open question, then linear story; only 2-3 repeated locations; ONE locked color palette (warm gold for safety/home vs cold blue for danger/night) in every imagePromptEn; each character has a fixed color-coded wardrobe + signature accessory repeated verbatim; one recurring visual motif object linking start to end; one shot per narration sentence, medium/close shots, slow camera only (slow_zoom_in/pan_left/pan_right/zoom_out); single narrator voice, dialogue short and connected; music low under voice; cover = one conflict moment, two big faces, title 3-5 words. CONTINUITY IS MANDATORY: ONE main location and ONE time of day/lighting for the whole episode unless the prompt explicitly moves; imagePromptEn must be SHORT English ACTION ONLY (max 25 words: who does what with which object, where) with a DIFFERENT action and composition every slide, never repeat DNA/wardrobe inside it (the system appends the locked look); visual_dna_en compact English (age, hair, skin, exact wardrobe colors, signature accessory, max 12 words) and written in ENGLISH ONLY (age, face shape, eyes, nose, hair, skin tone, exact wardrobe colors, signature accessory), never Arabic, because image models ignore Arabic. Every slide MUST have dialogue with speakerId alternating between characters like a real conversation: a full Egyptian spoken line by the character that continues the previous line like a real conversation, and narration must flow into dialogue as one connected story, never isolated fragments. Choose per shot: camera (slow_zoom_in|zoom_out|pan_left|pan_right|dolly_dramatic|handheld_action), vfx (dust_motes|rain|fog_smoke|lens_flare|film_grain|none), light (dawn_gold|golden_sunset|neon_pulse|fire_flicker|none), sfx (sea_waves|key_turn|door_creak|paper_rustle|wind_desert|heartbeat|thunder_clap|dramatic_boom|none), lut (teal_orange|saidi_warm|dark_cinema|pharaonic_gold), emotion (dramatic|excited|sad|mystery|whisper|promo), musicMood (sad_ney|saidi_oud|drama_tense|horror_drone|romance_strings|shaabi_beat). Schema: {"title":"","aspect":"16:9","musicMood":"sad_ney","characters":[{"id":"c1","name":"","gender":"female|male","role":"","visual_dna_en":"","wardrobe":"","seed":441821}],"locations":[{"id":"l1","name":"","description_en":"","time":"","mood":""}],"slides":[{"headline":"","narration":"","dialogue":"","speakerId":"c1","durationSec":8,"emotion":"dramatic","camera":"slow_zoom_in","vfx":"dust_motes","light":"dawn_gold","sfx":"sea_waves","lut":"teal_orange","imagePromptEn":"photorealistic 35mm Egyptian cinema still, same characters/wardrobe, no text","motionPromptEn":""}]}`;
 
       // Tier 1: Groq Free (verified serving coherent Egyptian plan)
       if (env.GROQ_API_KEY) {
@@ -545,7 +547,7 @@ export default {
       // gen.pollinations.ai route 401s with our key, so try the key as ?token=
       // on the legacy route first, then anonymous.
       {
-        const pollUrl = (tok) => `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${iw}&height=${ih}&seed=${seed}&nologo=true&referrer=kemet-cinema${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
+        const pollUrl = (tok) => `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${iw}&height=${ih}&seed=${seed}&model=flux&nologo=true&referrer=kemet-cinema${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
         const pollTry = async (tok, label) => {
           tried.push(label);
           const r = await fetch(pollUrl(tok), { signal: AbortSignal.timeout(60000) });
@@ -725,7 +727,7 @@ export default {
         try {
           // Short director note only: the long persona prompt was SPOKEN aloud
           // (46s of speech for one line, verified 2026-12-25).
-          const stylePrompt = `Say in natural Egyptian Arabic${emotion ? `, ${emotion}` : ""}: "${text}"`;
+          const stylePrompt = `Say in natural Egyptian Arabic at a brisk lively pace, never slow${emotion ? `, ${emotion}` : ""}: "${text}"`;
           // Natural-voice chain: Gemini Pro TTS (most expressive) -> Gemini Flash TTS
           let r = null;
           for (const model of ["gemini-3.8-flash-tts","gemini-3.8-flash-lite-tts"]) { // pro TTS hangs >25s; bounded flash then MP3 fallback
@@ -768,7 +770,7 @@ export default {
       }
       // Edge ar-EG neural (Salma/Shakir) before robotic Google fallback.
       try {
-        const rate = /whisper|sad/.test(emotion) ? -8 : /excited|promo/.test(emotion) ? 6 : -2;
+        const rate = /whisper|sad/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 10 : 4;
         const pitch = /whisper|sad|mystery/.test(emotion) ? -4 : /excited|promo/.test(emotion) ? 4 : 0;
         let shakirDown=false;
         try { shakirDown = !!(env.KEMET_KV && await env.KEMET_KV.get("tts:shakir-down")); } catch(_){}
