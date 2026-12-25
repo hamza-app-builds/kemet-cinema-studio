@@ -3,8 +3,8 @@
  *    js/cinema-accounts.js (KEMET Cinema AI v5.6 VERIFIED PRO)
  * - Multi-User Email Sign-In / Sign-Up stored per-email in IndexedDB + LocalStorage
  * - Super Admin Role protected via hashed email verification + SHA-256 password (never exposed in UI!)
- * - Local project storage and local-only processing in the audit branch
- * - Cloud provider keys are not read or invoked until billing/auth safeguards exist
+ * - Local storage plus Gemini/Groq/OpenRouter documented free-tier BYOK
+ * - Provider-side rate limits; no paid fallback or production Worker calls
  * - Saved Per-User Watermark, Projects Library & Admin Feature Locks
  * ========================================================================= */
 (function () {
@@ -17,10 +17,11 @@
   const DB_NAME = "kemet_cinema_v5_db";
   const DB_STORE = "kv";
 
-  // Only local processing is enabled in this safety branch. Cloud providers
-  // remain unavailable until billing tiers and authenticated quotas are verified.
   const PROVIDERS_META = [
-    { id: "local_studio", name: "⚡ الاستوديو المحلي", type: "local", dailyLimit: 0, unit: "محلي", freeNote: "يعتمد على إمكانيات جهازك ومساحة التخزين؛ لا يستهلك رصيد API سحابي.", placeholder: "" },
+    { id: "local_studio", name: "⚡ الاستوديو المحلي", type: "local", dailyLimit: 0, unit: "محلي", freeNote: "معالجة محلية لا تستهلك أي رصيد سحابي.", placeholder: "" },
+    { id: "gemini", name: "✨ Google Gemini API — Free tier", type: "key", dailyLimit: null, unit: "حسب حد الحساب", freeNote: "استخدم مفتاح مشروع AI Studio على Free tier فقط. الحد الفعلي يظهر في AI Studio؛ لا تربط Billing ولا تستخدم نماذج مدفوعة.", placeholder: "AIzaSy..." },
+    { id: "groq", name: "⚡ Groq API — Free plan", type: "key", dailyLimit: null, unit: "حسب الموديل والحساب", freeNote: "استخدم حساب Groq Free فقط. الحدود تختلف حسب الموديل وتظهر في لوحة Groq؛ لا ترقي الحساب إلى Developer.", placeholder: "gsk_..." },
+    { id: "openrouter", name: "🔀 OpenRouter — Free models only", type: "key", dailyLimit: 50, unit: "طلب/يوم", freeNote: "يستخدم الموجّه openrouter/free فقط؛ 50 طلبًا يوميًا للحسابات التي لم تشترِ رصيدًا، مع حد 20 طلبًا/دقيقة.", placeholder: "sk-or-v1-..." },
   ];
 
   const DEFAULT_ADMIN_CFG = {
@@ -265,9 +266,19 @@
   }
 
   /* ---------- Provider Accounts & Daily Quota Tracking ---------- */
-  // Cloud providers are deliberately unavailable in this branch. Do not read
-  // previously saved keys or worker URLs, so no background call can use them.
-  function getProviderValue(_providerId) { return ""; }
+  // Never call the production Worker from the browser. Cloud inference is
+  // direct BYOK and restricted to providers/models with a documented free tier.
+  function getProviderValue(providerId) {
+    const u = getCurrentUser();
+    if (u && u.providers && u.providers[providerId]) return String(u.providers[providerId]).trim();
+    if (!u) {
+      try {
+        const guest = JSON.parse(localStorage.getItem("kemet_v5_guest_providers") || "{}");
+        return String(guest[providerId] || "").trim();
+      } catch (_) { return ""; }
+    }
+    return "";
+  }
 
   function saveProviderValue(providerId, value) {
     const val = String(value || "").trim();
@@ -309,8 +320,9 @@
     return PROVIDERS_META.map((p) => {
       const configured = p.id === "local_studio" ? true : !!getProviderValue(p.id);
       const used = Number(usedMap[p.id] || 0);
-      const remaining = Math.max(0, p.dailyLimit - used);
-      return { ...p, configured, used, remaining, pct: Math.min(100, Math.round((used / p.dailyLimit) * 100)) };
+      const remaining = Number.isFinite(p.dailyLimit) ? Math.max(0, p.dailyLimit - used) : null;
+      const pct = Number.isFinite(p.dailyLimit) && p.dailyLimit > 0 ? Math.min(100, Math.round((used / p.dailyLimit) * 100)) : 0;
+      return { ...p, configured, used, remaining, pct };
     });
   }
 
@@ -414,21 +426,80 @@
   }
 
   /* ---------- REAL Multi-Provider AI Failover Engine (Worker -> Gemini -> Groq -> OpenRouter) ---------- */
-  async function callSmartPlanEngine(_promptText, _opts = {}) {
-    return {
-      ok: false,
-      provider: "offline",
-      code: "CLOUD_GENERATION_PAUSED",
-      error: "التوليد السحابي متوقف مؤقتًا لحماية الحساب من أي رسوم غير متوقعة."
-    };
+  async function callSmartPlanEngine(promptText, opts = {}) {
+    const sysPrompt = `You are KEMET Egyptian Cinema AI Showrunner. Return ONLY valid JSON (no markdown) splitting the user's Egyptian Arabic prompt into slides/scenes with: {"title":"...","mode":"documentary|drama|promo|horror|epic","slides":[{"headline":"short Arabic title","narration":"natural Egyptian Arabic narration sentence","emotion":"neutral|excited|sad|mystery|whisper|dramatic","camera":"zoom_in|zoom_out|pan_left|pan_right|shake|pulse","vfx":"dust_motes|rain|fire_sparks|lens_flare|none","sfx":"dramatic_boom|heartbeat|thunder_clap|whoosh|none","imagePromptEn":"cinematic 35mm photography prompt"}]}`;
+
+    // 1. Direct Gemini Free Key (Google AI Studio)
+    const gemKey = getProviderValue("gemini");
+    if (gemKey) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(gemKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${sysPrompt}\n\nUSER PROMPT:\n${promptText}` }] }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const parsed = JSON.parse(txt.replace(/^```json|```$/g, "").trim());
+          recordQuotaUse("gemini", 1);
+          return { ok: true, provider: "Gemini Free", plan: parsed };
+        }
+      } catch (_) {}
+    }
+
+    // 2. Direct Groq Free Key
+    const groqKey = getProviderValue("groq");
+    if (groqKey) {
+      try {
+        const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
+          body: JSON.stringify({
+            model: "llama-3.3-70b-versatile",
+            response_format: { type: "json_object" },
+            messages: [{ role: "system", content: sysPrompt }, { role: "user", content: promptText }],
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const parsed = JSON.parse(j?.choices?.[0]?.message?.content || "{}");
+          recordQuotaUse("groq", 1);
+          return { ok: true, provider: "Groq Free", plan: parsed };
+        }
+      } catch (_) {}
+    }
+
+    // 3. Direct OpenRouter :free Key
+    const orKey = getProviderValue("openrouter");
+    if (orKey) {
+      try {
+        const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${orKey}` },
+          body: JSON.stringify({
+            model: "openrouter/free",
+            messages: [{ role: "system", content: sysPrompt }, { role: "user", content: promptText }],
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const raw = (j?.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
+          const parsed = JSON.parse(raw);
+          recordQuotaUse("openrouter", 1);
+          return { ok: true, provider: "OpenRouter :free", plan: parsed };
+        }
+      } catch (_) {}
+    }
+
+    return { ok: false, provider: "offline" };
   }
 
   async function callSmartImageEngine(_options = {}) {
-    return {
-      ok: false,
-      code: "CLOUD_GENERATION_PAUSED",
-      error: "توليد الصور السحابي متوقف مؤقتًا؛ استخدم الأدوات المحلية."
-    };
+    return { ok: false, code: "IMAGE_PROVIDER_NOT_CONFIGURED", error: "لا يوجد مزود صور مجاني موثّق ومربوط حاليًا؛ لن يتم استدعاء أي خدمة مدفوعة." };
   }
 
   function redeemVipCode(code) {
