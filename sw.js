@@ -1,19 +1,19 @@
-const CACHE = "kemet-cinema-v20261225c23";
+const CACHE = "kemet-cinema-v20261225c24";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261225c22",
-  "./js/cinema-catalog.js?v=20261225c22",
-  "./js/cinema-accounts.js?v=20261225c22",
-  "./js/cinema-voice-studio.js?v=20261225c22",
-  "./js/cinema-zip.js?v=20261225c22",
-  "./js/cinema-audio.js?v=20261225c22",
-  "./js/cinema-season.js?v=20261225c22",
-  "./js/cinema-timeline.js?v=20261225c22",
-  "./js/cinema-photo-studio.js?v=20261225c22",
-  "./js/cinema-engine.js?v=20261225c22",
-  "./js/cinema-v5-ui.js?v=20261225c22",
-  "./js/app.js?v=20261225c22",
+  "./styles.css?v=20261225c23",
+  "./js/cinema-catalog.js?v=20261225c23",
+  "./js/cinema-accounts.js?v=20261225c23",
+  "./js/cinema-voice-studio.js?v=20261225c23",
+  "./js/cinema-zip.js?v=20261225c23",
+  "./js/cinema-audio.js?v=20261225c23",
+  "./js/cinema-season.js?v=20261225c23",
+  "./js/cinema-timeline.js?v=20261225c23",
+  "./js/cinema-photo-studio.js?v=20261225c23",
+  "./js/cinema-engine.js?v=20261225c23",
+  "./js/cinema-v5-ui.js?v=20261225c23",
+  "./js/app.js?v=20261225c23",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./assets/cast/mansour.jpg",
@@ -58,7 +58,17 @@ self.addEventListener("fetch", (e) => {
     caches.open(CACHE).then((c) =>
       fetch(e.request)
         .then((res) => { if (res && res.ok) c.put(e.request, res.clone()); return res; })
-        .catch(() => c.match(e.request).then((hit) => hit || c.match("./index.html")))
+        .catch(() => c.match(e.request).then((hit) => {
+        if (hit) return hit;
+        // Return the app shell only for page navigations; never disguise a missing
+        // script, stylesheet, image, or data file as HTML.
+        if (e.request.mode === "navigate") return c.match("./index.html");
+        return new Response("Offline: this resource is not cached.", {
+          status: 504,
+          statusText: "Gateway Timeout",
+          headers: { "Content-Type": "text/plain; charset=utf-8" }
+        });
+      }))
     )
   );
 });
