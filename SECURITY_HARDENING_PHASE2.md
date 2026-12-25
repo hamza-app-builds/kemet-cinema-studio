@@ -1,0 +1,63 @@
+# KEMET Cinema AI — Security Hardening Phase 2
+
+Date: 2026-12-25
+Branch: `audit/kemet-hardening-2026-12-25`
+
+## Scope and safety
+
+- Changes are limited to this audit branch.
+- No merge to `main`.
+- No Worker deployment.
+- No Cloudflare production D1/KV access or mutation.
+- No secrets, tokens, or paid credits were added or changed.
+
+## Changes made
+
+### 1. Fail-closed job API
+
+The previous `GET/POST /api/jobs` implementation accepted a client-supplied `owner` and allowed unfiltered listing. This did not establish a trusted user identity or enforce record ownership.
+
+Both methods now return HTTP 503 with `AUTH_REQUIRED` until server-verified sessions and per-user authorization are implemented. This intentionally suspends cloud job persistence rather than exposing user data.
+
+### 2. Disable unrestricted remote URL proxy
+
+The previous `POST /api/proxy-fetch` accepted arbitrary HTTPS URLs and fetched them server-side. HTTPS-only validation does not prevent SSRF to private/internal services, metadata endpoints, or redirect-based destinations.
+
+The route now returns HTTP 503 with `URL_FETCH_DISABLED`. Re-enable only after a strict hostname allowlist, redirect validation, IP-range checks, and response size/type limits are implemented.
+
+### 3. Free-only provider paths
+
+Earlier in this branch, paid Anthropic/OpenAI/Meta image/video paths were removed. Video generation fails closed when the free Hugging Face token is not configured.
+
+### 4. Service worker cache policy
+
+Earlier in this branch, malformed regex escaping was corrected for static asset detection and `private/no-store` cache directives; the cache version was incremented.
+
+## Regression tests added
+
+- `tests/worker-security-lockdown.test.cjs`: verifies the job API fails closed and arbitrary URL fetching is disabled.
+- `tests/worker-free-only.test.cjs`: verifies paid provider credentials/endpoints are absent and video fails closed without the free provider.
+- `tests/service-worker-cache.test.cjs`: verifies static asset and private/no-store regex behavior.
+
+These are source-level regression tests. They have **not yet been executed in a repository checkout/CI environment**; do not treat them as passing runtime tests.
+
+## Remaining blockers before production readiness
+
+1. Implement server-side registration/login, password hashing with a modern KDF, secure session cookies, CSRF protection, and rate limiting.
+2. Enforce user ownership on every jobs/projects/productions read and write.
+3. Decide and implement a safe KV/D1 architecture. The current `worker/wrangler.toml` still points D1 binding `DB` at the production database ID and does not declare `KEMET_KV`. Do not run Wrangler or deploy using this config until a separate test-only config is created and verified.
+4. Audit every AI endpoint for provider cost exposure, enforce server-side quotas/rate limits, and remove any provider whose free terms/limits are not verified for the intended use.
+5. Re-enable remote ZIP/watermark fetching only with a documented allowlist and SSRF protections.
+6. Add integration tests against isolated test resources and browser end-to-end tests.
+7. Reconcile this branch with the latest `main` history before any merge. Current branch comparison showed divergence; no merge was attempted.
+
+## Operational impact
+
+Until authentication and ownership checks exist:
+- Cloud job read/write is intentionally unavailable (503).
+- Arbitrary remote URL proxying is intentionally unavailable (503).
+- Local browser-side project editing/export is not changed by these route lockdowns.
+
+## Release status
+
+**Not production-ready.** No deployment or production data changes were performed.
