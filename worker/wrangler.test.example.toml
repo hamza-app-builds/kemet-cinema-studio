@@ -1,0 +1,22 @@
+# TEST-ONLY TEMPLATE.
+# Copy to worker/wrangler.test.toml and replace BOTH placeholders with
+# identifiers for isolated test resources only. Never paste production IDs here.
+# Run Wrangler with: --config worker/wrangler.test.toml
+# This template is intentionally non-runnable until the test IDs are supplied.
+
+name = "kemet-cinema-worker-test"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kemet-cinema-db-test"
+database_id = "REPLACE_WITH_TEST_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "KEMET_KV"
+id = "REPLACE_WITH_TEST_KV_NAMESPACE_ID"
