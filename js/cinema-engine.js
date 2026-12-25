@@ -327,6 +327,12 @@
       ctx.textAlign = "left";
       ctx.fillText(badgeRight, 16, lh - 9);
     }
+    const wm = window.KEMET_ACCOUNTS?.getWatermark?.();
+    if (wm && wm.enabled && window.KEMET_PHOTO_STUDIO?.drawWatermark) {
+      const wmImg = wm.src ? imgCache.get(wm.src) || null : null;
+      if (wm.src && !wmImg) loadImageCached(wm.src);
+      window.KEMET_PHOTO_STUDIO.drawWatermark(ctx, wm, wmImg, w, h, Math.floor(performance.now() / 30));
+    }
   }
 
   function startRecorderIfRequested(canvas, recordVideo, preferMp4 = true) {

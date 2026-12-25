@@ -62,12 +62,13 @@
 
   function switchTab(tabName) {
     window.KEMET_ENGINE?.stopPlayback();
+    window.KEMET_PHOTO_STUDIO?.stopPhotoPlayback?.();
     ACTIVE_PREVIEW_TAG = "";
     ACTIVE_TAB = tabName;
     document.querySelectorAll(".stab").forEach((x) => x.classList.toggle("active", x.dataset.tab === ACTIVE_TAB));
     const moreBtn = document.getElementById("moreSheetBtn");
     if (moreBtn) {
-      const inMore = ["locations", "wardrobe", "scenes", "cloudgpu"].includes(ACTIVE_TAB);
+      const inMore = ["cast", "locations", "wardrobe", "scenes", "prompts", "cloudgpu", "admin"].includes(ACTIVE_TAB);
       moreBtn.classList.toggle("active", inMore);
     }
     const sheet = document.getElementById("moreSheet");
@@ -539,6 +540,12 @@ ${scTxt}`;
       } catch (_) {}
     }
 
+    // Try User's Cloudflare Worker Free FLUX.1 schnell (~173 images/day!)
+    if (window.KEMET_ACCOUNTS?.callSmartImageEngine) {
+      const wr = await window.KEMET_ACCOUNTS.callSmartImageEngine({ prompt, seed, width, height });
+      if (wr && wr.ok && wr.image) return wr;
+    }
+
     if (hasCloudApi()) {
       try {
         const r = await fetch("/api/cinema-image", {
@@ -788,18 +795,21 @@ ${scTxt}`;
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
-            <span class="badge badge-gold">⚡ KEMET v4.0 WORLD-CLASS · AI SERIES STUDIO</span>
-            <h2 style="margin:5px 0 3px">اكتب فكرة المسلسل أو الصق برومبت — وابدأ الإنتاج بضغطة زر!</h2>
+            <span class="badge badge-gold">⚡ KEMET v5.0 ULTIMATE · SERIES & PHOTO-TO-CINEMA STUDIO</span>
+            <h2 style="margin:5px 0 3px">اكتب فكرة المسلسل، أو ارفع حزمة برومبت مضغوطة (ZIP)، أو أنتج بالصور فقط!</h2>
           </div>
           <span class="badge badge-teal">الموسم ${PROJECT.seasonNumber || 1} · الحلقة ${PROJECT.episodeNumber || 1}</span>
         </div>
 
-        <textarea id="autoPromptInp" class="txt" rows="3" style="margin-top:8px" placeholder="مثال: مسلسل صعيدي تشويقي في قنا عن شاب راجع بعد ١٠ سنين يكشف سر قتل أخوه...">${esc(PROJECT.tagline || "")}</textarea>
+        <textarea id="autoPromptInp" class="txt" rows="3" style="margin-top:8px" placeholder="الصق برومبت الإنتاج الكامل هنا (شخصيات، لوكيشنات، حوار، إخراج، مؤثرات) أو اختار قالب جاهز من تحت..."></textarea>
 
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="btn btn-gold btn-lg" id="runZeroTouchBtn">🚀 أنتج المسلسل الآن وافتح المونتاج</button>
-          <button type="button" class="btn btn-outline btn-sm" id="runAutoSeriesBtn">⚡ سريع أوفلاين</button>
-          <button type="button" class="btn btn-outline btn-sm" id="fillStarterArtBtn">🎁 صور فورية</button>
+          <button type="button" class="btn btn-teal btn-sm" id="openPhotoStudioQuickBtn">🖼️ وضع الفيديو بالصور فقط (٢٠ خط + ٢٤ راوي)</button>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer">
+            📦 استيراد حزمة ZIP
+            <input type="file" id="homeZipImportInp" accept=".zip,application/zip" hidden />
+          </label>
           <label class="btn btn-outline btn-sm" style="cursor:pointer">
             📥 استيراد JSON
             <input type="file" id="importMasterPromptInp" accept=".json" hidden />
@@ -1868,9 +1878,24 @@ ${scTxt}`;
     const runZT = document.getElementById("runZeroTouchBtn");
     if (runZT) {
       runZT.onclick = () => {
-        const txt = document.getElementById("autoPromptInp")?.value.trim();
-        if (!txt) { showToast("✍️ اكتب فكرة المسلسل أو اختار قالب جاهز الأول."); return; }
+        const txt = document.getElementById("autoPromptInp")?.value.trim() || PROJECT.tagline || "ملحمة صعيدية تشويقية في قنا";
         runZeroTouchPipeline(txt, true, true);
+      };
+    }
+
+    const openPsQuick = document.getElementById("openPhotoStudioQuickBtn");
+    if (openPsQuick) openPsQuick.onclick = () => switchTab("photostudio");
+
+    const homeZip = document.getElementById("homeZipImportInp");
+    if (homeZip) {
+      homeZip.onchange = async (ev) => {
+        const f = ev.target.files?.[0];
+        if (!f) return;
+        try {
+          showToast("📦 جاري فك حزمة الـ ZIP وتجهيز الفيديو...");
+          const parsed = await window.KEMET_ZIP.parsePromptZipBuffer(await f.arrayBuffer());
+          await window.KEMET_V5_UI?.applyParsedZipToPhotoStudio?.(parsed, false);
+        } catch (err) { showToast(`⚠️ ${err.message || "تعذر فك ملف ZIP"}`); }
       };
     }
 
@@ -2889,21 +2914,32 @@ ${scTxt}`;
     const app = document.getElementById("app");
     if (!app) return;
     if (ACTIVE_TAB === "autopilot") app.innerHTML = renderAutopilotTab();
+    else if (ACTIVE_TAB === "photostudio") app.innerHTML = window.KEMET_V5_UI?.renderPhotoStudioTab?.() || "";
     else if (ACTIVE_TAB === "director") app.innerHTML = renderDirectorTab();
     else if (ACTIVE_TAB === "cast") app.innerHTML = renderCastTab();
     else if (ACTIVE_TAB === "locations") app.innerHTML = renderLocationsTab();
     else if (ACTIVE_TAB === "wardrobe") app.innerHTML = renderWardrobeTab();
     else if (ACTIVE_TAB === "scenes") app.innerHTML = renderScenesTab();
     else if (ACTIVE_TAB === "prompts") app.innerHTML = renderPromptsTab();
+    else if (ACTIVE_TAB === "accounts") app.innerHTML = window.KEMET_V5_UI?.renderAccountsTab?.() || "";
+    else if (ACTIVE_TAB === "admin") app.innerHTML = window.KEMET_V5_UI?.renderAdminTab?.() || "";
     else if (ACTIVE_TAB === "cloudgpu") app.innerHTML = renderCloudGpuTab();
     wireTabEvents();
+    if (ACTIVE_TAB === "photostudio") window.KEMET_V5_UI?.wirePhotoStudioEvents?.();
+    else if (ACTIVE_TAB === "accounts") window.KEMET_V5_UI?.wireAccountsEvents?.();
+    else if (ACTIVE_TAB === "admin") window.KEMET_V5_UI?.wireAdminEvents?.();
+    window.KEMET_V5_UI?.updateHeaderAuthUi?.();
   }
+
+  window.__kemetSwitchTab = switchTab;
+  window.__kemetRender = render;
 
   function updateOnlineBadge() {
     const b = document.getElementById("netBadge");
     if (!b) return;
     if (getGpuUrl()) b.textContent = "🚀 GPU متصل";
-    else if (hasCloudApi()) b.textContent = "🌐 سحابي (FLUX.2)";
+    else if (window.KEMET_ACCOUNTS?.getProviderValue?.("worker")) b.textContent = "☁️ Worker متصل";
+    else if (hasCloudApi()) b.textContent = "🌐 سحابي (FLUX)";
     else if (navigator.onLine) b.textContent = "⚡ استوديو سريع";
     else b.textContent = "📴 أوفلاين";
   }
@@ -2911,6 +2947,16 @@ ${scTxt}`;
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".stab").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("authHeaderBtn")?.addEventListener("click", () => {
+      if (window.KEMET_ACCOUNTS?.getCurrentUser?.()) switchTab("accounts");
+      else window.KEMET_V5_UI?.openAuthModal?.("login");
+    });
+
+    document.getElementById("adminHeaderBtn")?.addEventListener("click", () => {
+      if (window.KEMET_ACCOUNTS?.isCurrentAdmin?.()) switchTab("admin");
+      else window.KEMET_V5_UI?.openAuthModal?.("admin");
     });
 
     const moreSheet = document.getElementById("moreSheet");
@@ -2929,6 +2975,7 @@ ${scTxt}`;
 
     document.getElementById("globalStopAudioBtn")?.addEventListener("click", () => {
       window.KEMET_ENGINE?.stopPlayback();
+      window.KEMET_PHOTO_STUDIO?.stopPhotoPlayback?.();
       window.KEMET_AUDIO?.stopAll();
       ACTIVE_PREVIEW_TAG = "";
       showToast("⏹️ تم إيقاف كل الأصوات والعروض فورًا.");

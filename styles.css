@@ -90,10 +90,10 @@ html, body {
   flex-shrink: 0;
   background: #0A101E;
   border-left: 1px solid var(--border);
-  padding: 10px 6px;
+  padding: 6px 5px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   position: sticky;
   top: var(--topbar-h);
   height: calc(100vh - var(--topbar-h));
@@ -104,19 +104,19 @@ html, body {
   background: transparent;
   color: var(--muted);
   border: 1px solid transparent;
-  border-radius: 12px;
-  padding: 8px 4px;
+  border-radius: 10px;
+  padding: 5px 3px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   font-family: inherit;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 800;
   cursor: pointer;
   transition: all 0.14s ease;
 }
-.rail-btn i { font-style: normal; font-size: 1.2rem; line-height: 1.2; }
+.rail-btn i { font-style: normal; font-size: 1.08rem; line-height: 1.15; }
 .rail-btn:hover { background: var(--surface); color: var(--text); border-color: var(--border); }
 .rail-btn.active {
   background: linear-gradient(135deg, rgba(217, 119, 6, 0.25), rgba(245, 158, 11, 0.18));
@@ -494,3 +494,57 @@ html, body {
   .bnav-btn i { font-style: normal; font-size: 1.15rem; line-height: 1.1; }
   .bnav-btn.active { color: #FDE68A; background: rgba(245, 158, 11, 0.14); }
 }
+
+/* v5.0 ULTIMATE STUDIO: Auth Modal, Announcement, Storyboard Chips & Live Arabic Font Chips */
+.icon-act.active { border-color: var(--gold); background: rgba(245, 158, 11, 0.22); }
+.announce-bar {
+  background: linear-gradient(90deg, #92400E, #D97706, #92400E);
+  color: #FFFBEB;
+  text-align: center;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  background: #0F172A;
+  border: 1.5px solid var(--gold);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+.ps-slide-chip {
+  flex: 0 0 92px;
+  background: #070B14;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-align: center;
+}
+.ps-slide-chip img { width: 100%; height: 52px; object-fit: cover; border-radius: 6px; display: block; }
+.ps-slide-chip.active { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25); color: #FDE68A; }
+.font-chip {
+  background: #070B14;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 8px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.font-chip.active { border-color: var(--gold); background: rgba(245, 158, 11, 0.16); color: #FDE68A; }
+
