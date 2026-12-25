@@ -268,12 +268,17 @@
   }
 
   /* ---------- Provider Accounts & Daily Quota Tracking ---------- */
+  // Public production Worker (no secrets in the URL; keys live in Worker secrets).
+  // A user-saved value always overrides this default.
+  const DEFAULT_WORKER_URL = "https://kemet-cinema-worker.hessatakhamza.workers.dev";
   function getProviderValue(providerId) {
     const u = getCurrentUser();
     if (u && u.providers && u.providers[providerId]) return String(u.providers[providerId]).trim();
     if (providerId === "gpu_tunnel") return String(localStorage.getItem("kemet_cinema_gpu_url_v1") || "").trim();
     const guest = JSON.parse(localStorage.getItem("kemet_v5_guest_providers") || "{}");
-    return String(guest[providerId] || "").trim();
+    if (guest[providerId]) return String(guest[providerId]).trim();
+    if (providerId === "worker") return DEFAULT_WORKER_URL;
+    return "";
   }
 
   function saveProviderValue(providerId, value) {

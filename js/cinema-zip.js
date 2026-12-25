@@ -106,13 +106,16 @@
       if (low.endsWith(".json")) {
         try {
           const parsed = JSON.parse(dec.decode(f.bytes));
-          if (parsed && typeof parsed === "object") jsonPlan = parsed;
+          // prompt.json is the authoritative plan; other JSON files never override it.
+          if (parsed && typeof parsed === "object" && (!jsonPlan || low.endsWith("prompt.json"))) jsonPlan = parsed;
         } catch (_) {}
         continue;
       }
-      if (low.endsWith(".txt") || low.endsWith(".md")) {
+      // Only script.txt is the spoken script. Production-plan .md/.txt documents
+      // are documentation for humans and must never be read as narration.
+      if (low.endsWith("script.txt")) {
         const txt = dec.decode(f.bytes).trim();
-        if (txt && !low.includes("readme")) rawScript += (rawScript ? "\n" : "") + txt;
+        if (txt) rawScript = txt;
         continue;
       }
       const mime = guessImageMime(low);

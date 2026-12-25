@@ -587,7 +587,11 @@
       });
     }
 
-    if (lightId === "golden_sunset") {
+    if (lightId === "dawn_gold") {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "rgba(253,224,171,0.20)"); g.addColorStop(0.55, "rgba(125,211,252,0.08)"); g.addColorStop(1, "rgba(15,23,42,0.10)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    } else if (lightId === "golden_sunset") {
       const g = ctx.createLinearGradient(0, 0, w, h);
       g.addColorStop(0, "rgba(245,158,11,0.22)"); g.addColorStop(1, "rgba(15,23,42,0.12)");
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -848,7 +852,10 @@
       const narr = resolveSlideNarrator(proj, slide, si);
       const emo = EMOTIONS.find((e) => e.id === slide.emotion) || EMOTIONS[0];
       const lut = (window.KEMET_CATALOG?.COLOR_LUTS || []).find((l) => l.id === slide.lut);
-      const estSec = Math.max(2.5, Math.min(9, (slide.narration || "").length / 13));
+      const plannedSec = Number(slide.durationSec || slide.duration_sec || 0);
+      const estSec = plannedSec > 0
+        ? Math.max(2, Math.min(30, plannedSec))
+        : Math.max(2.5, Math.min(9, (slide.narration || "").length / 13));
 
       onStatus?.(`🎬 شريحة ${si + 1}/${slides.length}: ${slide.headline || "مشهد بالصور"} (${narr.name})`);
       onProgress?.(Math.round(((si + 0.5) / Math.max(1, slides.length + (proj.showOutro ? 1 : 0))) * 100));
@@ -919,6 +926,12 @@
       window.KEMET_AUDIO?.setMix?.({ speed: emo.rateMul });
       await window.KEMET_AUDIO?.speakCharacterLine?.(slide.narration || slide.headline || "", narr.voiceId, emo.acoustic || "normal", "", "photo_movie");
       window.KEMET_AUDIO?.setMix?.({ speed: prevSpeed });
+      // Honour the planned slide duration (e.g. 6 slides x 10s = a full minute):
+      // if narration finished early, hold the shot for the remaining planned time.
+      if (plannedSec > 0 && playingPhoto) {
+        const remainMs = Math.round(estSec * 1000 - (performance.now() - t0));
+        if (remainMs > 60) await new Promise((r) => setTimeout(r, remainMs));
+      }
 
       speaking = false;
       if (photoRaf) { cancelAnimationFrame(photoRaf); photoRaf = null; }

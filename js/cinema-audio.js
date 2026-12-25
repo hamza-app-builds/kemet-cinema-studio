@@ -465,34 +465,37 @@
     }
 
     // 6. Online Arabic Audio Fallback when browser has zero local Arabic TTS voices!
+    // The MP3 is fetched and decoded into WebAudio so the narration is routed
+    // through the dialogue bus and therefore actually captured in exports.
+    // (A plain <audio> element plays to the speakers only and is missing
+    // from the recorded file.) Long lines are split into <=180-char chunks
+    // at sentence/word boundaries instead of being truncated.
     if (navigator.onLine) {
-      const playedOnline = await new Promise((resolve) => {
+      const chunks = [];
+      let rest = clean;
+      while (rest.length > 180) {
+        let cut = Math.max(rest.lastIndexOf("،", 180), rest.lastIndexOf(".", 180), rest.lastIndexOf(" ", 180));
+        if (cut < 60) cut = 180;
+        chunks.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) chunks.push(rest);
+      let playedAny = false;
+      for (const chunk of chunks) {
         try {
-          const audio = new Audio();
-          audio.referrerPolicy = "no-referrer";
-          audio.src = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(clean.slice(0, 190))}`;
-          audio.playbackRate = Math.max(0.8, Math.min(1.3, finalRate));
-          audio.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
-          activeAudioEl = audio;
-          syntheticTalkUntil = Date.now() + estMs + 1500;
-          let done = false;
-          const finish = (ok) => {
-            if (!done) {
-              done = true;
-              if (activeAudioEl === audio) activeAudioEl = null;
-              syntheticTalkUntil = 0;
-              resolve(ok);
-            }
-          };
-          audio.onended = () => finish(true);
-          audio.onerror = () => finish(false);
-          setTimeout(() => finish(false), estMs + 2500);
-          audio.play().catch(() => finish(false));
+          const res = await fetch(`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(chunk)}`);
+          if (!res.ok) break;
+          const ab = await res.arrayBuffer();
+          if (ab.byteLength <= 400) break;
+          const decoded = await ac.decodeAudioData(ab);
+          const out = await playBufferThroughDSP(decoded);
+          playedAny = true;
+          if (chunks.length === 1) return finishSpeech(out.durationMs);
         } catch (_) {
-          resolve(false);
+          break;
         }
-      });
-      if (playedOnline) return finishSpeech(estMs);
+      }
+      if (playedAny) return finishSpeech(estMs);
     }
 
     // Honest fallback: silent visual pacing (NEVER feed Arabic text to an English OS voice!)
@@ -633,6 +636,75 @@
       o.connect(g); g.connect(sfxBus);
       activeSources.push(o);
       o.start(now); o.stop(now + 0.58);
+      return;
+    }
+
+    if (sfxId === "sea_waves") {
+      const dur = 2.6;
+      const n = makeNoise(ac, dur);
+      const f = ac.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(420, now);
+      f.frequency.linearRampToValueAtTime(760, now + 0.9);
+      f.frequency.linearRampToValueAtTime(380, now + dur);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.02, now);
+      g.gain.linearRampToValueAtTime(0.34, now + 0.8);
+      g.gain.linearRampToValueAtTime(0.10, now + 1.7);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(n);
+      n.start(now);
+      return;
+    }
+
+    if (sfxId === "key_turn") {
+      [0, 0.16, 0.34].forEach((off, i) => {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = "square";
+        o.frequency.setValueAtTime(i === 2 ? 1180 : 1760, now + off);
+        g.gain.setValueAtTime(0.10, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.07);
+        o.connect(g); g.connect(sfxBus);
+        activeSources.push(o);
+        o.start(now + off); o.stop(now + off + 0.09);
+      });
+      return;
+    }
+
+    if (sfxId === "door_creak") {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(140, now);
+      o.frequency.linearRampToValueAtTime(230, now + 0.55);
+      o.frequency.linearRampToValueAtTime(165, now + 1.05);
+      const f = ac.createBiquadFilter();
+      f.type = "bandpass"; f.frequency.value = 620; f.Q.value = 6;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.16, now + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+      o.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(o);
+      o.start(now); o.stop(now + 1.15);
+      return;
+    }
+
+    if (sfxId === "paper_rustle") {
+      const dur = 0.9;
+      const n = makeNoise(ac, dur);
+      const f = ac.createBiquadFilter();
+      f.type = "highpass"; f.frequency.value = 2400;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.02, now);
+      g.gain.linearRampToValueAtTime(0.20, now + 0.18);
+      g.gain.linearRampToValueAtTime(0.06, now + 0.45);
+      g.gain.linearRampToValueAtTime(0.16, now + 0.68);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(f); f.connect(g); g.connect(sfxBus);
+      activeSources.push(n);
+      n.start(now);
       return;
     }
 

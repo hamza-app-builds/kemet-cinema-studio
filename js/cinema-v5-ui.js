@@ -165,26 +165,50 @@
     if (plan.fontFamily) proj.fontFamily = plan.fontFamily;
     if (plan.textAnim) proj.textAnim = plan.textAnim;
     if (plan.musicMood) proj.musicMood = plan.musicMood;
+    if (plan.aspect || plan.aspectRatio) proj.aspectRatio = plan.aspect || plan.aspectRatio;
+    if (plan.ambienceId) proj.ambienceId = plan.ambienceId;
+    if (plan.transition) proj.transition = plan.transition;
+
+    // Project isolation: a new pack starts clean. Intro/outro/channel branding
+    // from a previous project must never leak into the imported episode;
+    // they are enabled only when the pack itself asks for them.
+    proj.showIntro = plan.showIntro === true;
+    proj.showOutro = plan.showOutro === true;
+    proj.channelName = plan.channelName || "";
+    proj.outroCta = plan.outroCta || "";
+    proj.outroSpoken = plan.outroSpoken || "";
 
     if (parsed.watermarkDataUrl) {
       window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: true, mode: "image", src: parsed.watermarkDataUrl });
+    } else if (plan.watermarkText) {
+      window.KEMET_ACCOUNTS?.saveWatermark?.({ enabled: true, mode: "text", text: String(plan.watermarkText) });
     }
 
     const zipImgs = parsed.slideImages || [];
     const fallbackImgs = ["assets/cast/mansour.jpg", "assets/cast/ghoneim.jpg", "assets/cast/nafisa.jpg", "assets/locations/dawwar_sunset.jpg"];
 
+    // Faithful pack execution: the pack's own text, timing, effects and grade
+    // are applied as written. Aliases map pack vocabulary to catalog ids;
+    // unknown values fall back honestly instead of being silently replaced.
+    const SFX_ALIAS = { sea_waves: "sea_waves", waves: "sea_waves", key_turn: "key_turn", key: "key_turn", door_creak: "door_creak", wooden_door: "door_creak", paper_rustle: "paper_rustle", paper: "paper_rustle", wind: "wind_desert" };
+    const LIGHT_ALIAS = { dawn: "dawn_gold", dawn_gold: "dawn_gold", sunrise: "dawn_gold", night: "neon_pulse", moonlight: "neon_pulse" };
+    const LUT_ALIAS = { alexandria_dawn: "teal_orange", dawn: "teal_orange", natural: "teal_orange" };
+    const VFX_ALIAS = { warm_glow: "lens_flare", glow: "lens_flare" };
     if (Array.isArray(plan.slides) && plan.slides.length) {
       proj.slides = plan.slides.map((s, i) => ({
         id: `zip_${Date.now()}_${i}`,
         img: zipImgs[i]?.src || s.img || fallbackImgs[i % fallbackImgs.length],
         headline: s.headline || s.title || `مشهد ${i + 1}`,
         narration: s.narration || s.line || s.text || "",
+        dialogue: s.dialogue || "",
+        durationSec: Number(s.durationSec || s.duration_sec || 0) || 0,
+        narratorId: s.narratorId || "",
         emotion: s.emotion || "dramatic",
         camera: s.camera || (i % 2 === 0 ? "zoom_in" : "pan_left"),
-        vfx: s.vfx || "dust_motes",
-        light: s.light || "golden_sunset",
-        sfx: s.sfx || "dramatic_boom",
-        lut: s.lut || "saidi_warm",
+        vfx: VFX_ALIAS[s.vfx] || s.vfx || "dust_motes",
+        light: LIGHT_ALIAS[s.light] || s.light || plan.light || "none",
+        sfx: SFX_ALIAS[s.sfx] || s.sfx || "none",
+        lut: LUT_ALIAS[s.lut] || s.lut || plan.lut || "teal_orange",
       }));
     } else if (parsed.rawScript) {
       if (zipImgs.length) {
