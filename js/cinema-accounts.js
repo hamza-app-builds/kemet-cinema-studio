@@ -67,6 +67,10 @@
   function isAdminEmail(e) {
     return hashIdentifier(`kemet_adm:${normEmail(e)}`) === ADMIN_EMAIL_HASH;
   }
+  // Owner engines (the linked free services) belong to Ahmed's accounts only.
+  const OWNER_EMAIL_HASHES = ["b421db1e839192b8", "83b2959670ad19cc", ADMIN_EMAIL_HASH];
+  function isOwnerEmail(e) { return OWNER_EMAIL_HASHES.includes(hashIdentifier(`kemet_adm:${normEmail(e)}`)); }
+  function isCurrentOwner() { return isOwnerEmail(getCurrentEmail()); }
 
   async function sha256Hex(str) {
     try {
@@ -275,9 +279,8 @@
     const u = getCurrentUser();
     if (u && u.providers && u.providers[providerId]) return String(u.providers[providerId]).trim();
     if (providerId === "gpu_tunnel") return String(localStorage.getItem("kemet_cinema_gpu_url_v1") || "").trim();
-    const guest = JSON.parse(localStorage.getItem("kemet_v5_guest_providers") || "{}");
-    if (guest[providerId]) return String(guest[providerId]).trim();
-    if (providerId === "worker") return DEFAULT_WORKER_URL;
+    if (!u) return ""; // visitor must sign in and link his own services
+    if (providerId === "worker") return isCurrentOwner() ? DEFAULT_WORKER_URL : "";
     return "";
   }
 
@@ -555,6 +558,8 @@
     PROVIDERS_META,
     isAdminEmail,
     isCurrentAdmin,
+    isOwnerEmail,
+    isCurrentOwner,
     isFeatureLocked,
     getCurrentEmail,
     getCurrentUser,

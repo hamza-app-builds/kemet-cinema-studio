@@ -977,6 +977,7 @@
     const aiSplit = document.getElementById("psAiSplitBtn");
     if (aiSplit) {
       aiSplit.onclick = async () => {
+        if (!window.KEMET_ACCOUNTS?.getCurrentEmail?.()) { toast("🔐 سجّل دخولك بالإيميل الأول، وبعدين اربط مواقع التوليد بتاعتك من خزنة المزودين عشان تنتج."); return; }
         const txt = document.getElementById("psAutoScriptInp")?.value.trim();
         if (!txt) { toast("✍️ حط البرومبت الأول."); return; }
         const statusEl = document.getElementById("psOneButtonStatus");
