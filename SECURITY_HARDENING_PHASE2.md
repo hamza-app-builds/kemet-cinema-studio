@@ -33,6 +33,10 @@ Earlier in this branch, paid Anthropic/OpenAI/Meta image/video paths were remove
 
 Earlier in this branch, malformed regex escaping was corrected for static asset detection and `private/no-store` cache directives; the cache version was incremented.
 
+### 5. Isolated test config template
+
+Added `worker/wrangler.test.example.toml` with separate `kemet-cinema-db-test` naming and `KEMET_KV` binding. Both resource IDs are explicit placeholders, so the file is intentionally non-runnable until the real test-only D1 and KV identifiers are supplied. The existing `worker/wrangler.toml` was not changed and still points at the production D1 ID; do not run Wrangler with it.
+
 ## Regression tests added
 
 - `tests/worker-security-lockdown.test.cjs`: verifies the job API fails closed and arbitrary URL fetching is disabled.
