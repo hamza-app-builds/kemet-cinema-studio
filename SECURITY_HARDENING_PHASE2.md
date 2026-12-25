@@ -84,3 +84,24 @@ This deliberately reduces cloud functionality until non-billable provider tiers,
 The checked-in `worker/migrations/0001_init.sql` is now explicitly marked **LEGACY DRAFT — DO NOT APPLY**. It conflicts with the reported existing test D1 schema. Added `worker/D1_SCHEMA_RECONCILIATION.md` with the owner-reported `jobs`, `productions`, `version`, and `kv_migration_log` fields, the already-tested stale-write behavior, read-only schema inspection queries, and gates for designing a safe additive migration. No D1 query or migration was run.
 
 Regression coverage was expanded for public inference shutdown, quota claims, fail-closed jobs, unknown routes, and migration safety. The audit workflow also runs `node --check worker/src/index.js` before the Node test suite.
+
+## Policy correction: preserve documented free tiers
+
+The owner clarified that services with a genuine no-cost quota should remain available. The audit branch now distinguishes free allocations from trial credits and pay-as-you-go:
+
+- **Gemini API:** restored as direct browser BYOK for projects that remain on Google's no-billing Free tier. Google does not publish one universal RPM/RPD ceiling for every project; the actual project limit must be read in AI Studio. Do not attach Cloud Billing.
+- **Groq:** restored as direct browser BYOK for accounts that remain on Groq Free. Limits vary by model/account and are shown in the Groq console. Do not upgrade to Developer.
+- **OpenRouter:** restored with the fixed `openrouter/free` router, not a caller-selected model. The documented baseline for free variants without purchased credits is 20 requests/minute and 50 requests/day. No paid-model fallback is configured.
+- **Cloudflare Workers AI:** Cloudflare documents 10,000 Neurons/day at no charge on Workers Free, after which requests fail; on Workers Paid, usage above the free allocation is billed. The project's public Worker inference endpoints remain paused until authentication and quota/plan safeguards are in place. This is a security gate, not a claim that Workers AI has no free allocation.
+- **Pollinations:** free models exist, but they require a positive eligible Quest or paid balance. A first key may receive a small Quest balance; billable models and agents must not be used. It is not enabled as an automatic image fallback until the integration pins free-only model IDs and verifies the balance/model price.
+- **Hugging Face:** Free users currently have no included Inference Provider credits in the current pricing documentation. This is distinct from public ZeroGPU Spaces, which may have their own quotas. No paid Inference Provider route is enabled.
+- **Paid fallback:** none. A provider quota error must stop that provider; do not silently switch to a paid model or endpoint.
+
+Client changes:
+- Restored Gemini, Groq, and OpenRouter free-tier text generation using user-supplied keys (BYOK).
+- Removed the automatic production Worker URL from browser calls.
+- Pinned OpenRouter to `openrouter/free`.
+- Removed invented fixed daily ceilings for Gemini/Groq from the UI; it now labels their limits as provider/account-specific.
+- Image generation stays paused until a free-only image route is implemented and tested. This avoids substituting a billable service.
+
+Important limitation: browser-side daily counters are convenience indicators, not security controls. The provider's own Free-tier enforcement is authoritative. Users must not enter API keys belonging to paid/billing-enabled accounts. A server-authenticated quota ledger is still required before shared server-side keys can safely be used.
