@@ -1,0 +1,21 @@
+# ISOLATED TEST CONFIGURATION — NEVER USE FOR PRODUCTION.
+# Resource IDs below were supplied for the test environment.
+# This file is committed for configuration review only; no Wrangler command
+# has been run and no Cloudflare resource has been accessed or changed.
+
+name = "kemet-cinema-worker-test"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kemet-cinema-db-test"
+database_id = "a4a50150-8c95-436b-babb-305f214d0352"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "KEMET_KV"
+id = "2e823775a1704d02a310e82dbe45f0a0"
