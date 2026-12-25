@@ -142,110 +142,54 @@
   }
 
   /* =========================================================================
-   * INSTANT OFFLINE ILLUSTRATED PORTRAITS & LOCATIONS (FOR STARTER PACKS!)
-   * Works 100% offline with zero internet so Starter Packs look rich instantly!
+   * REAL 35mm PHOTOREALISTIC EGYPTIAN CAST & LOCATION PACK (ZERO CARTOONS!)
+   * Bundled directly inside the site & Android APK for instant offline+online use!
    * ========================================================================= */
-  function makeOfflinePortrait(ch, idx = 0) {
-    const c = document.createElement("canvas");
-    c.width = 512; c.height = 512;
-    const ctx = c.getContext("2d");
-    const palettes = [
-      ["#1E293B", "#B45309", "#FDE68A"],
-      ["#0F172A", "#0F766E", "#99F6E4"],
-      ["#31102F", "#9D174D", "#FBCFE8"],
-      ["#1E1B4B", "#4338CA", "#C7D2FE"],
-    ];
-    const [bg1, bg2, acc] = palettes[idx % palettes.length];
-    const g = ctx.createRadialGradient(256, 180, 30, 256, 256, 360);
-    g.addColorStop(0, bg2); g.addColorStop(1, bg1);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+  const REAL_CAST_PHOTOS = {
+    mansour: "assets/cast/mansour.jpg",
+    ghoneim: "assets/cast/ghoneim.jpg",
+    nafisa: "assets/cast/nafisa.jpg",
+    shika: "assets/cast/shika.jpg",
+    officer: "assets/cast/officer.jpg",
+    layla: "assets/cast/layla.jpg",
+  };
 
-    // Cinema rim glow
-    ctx.strokeStyle = acc; ctx.lineWidth = 5;
-    ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(256, 200, 145, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 1;
+  const REAL_LOCATION_PHOTOS = {
+    dawwar: "assets/locations/dawwar_sunset.jpg",
+    courtyard: "assets/locations/lantern_courtyard.jpg",
+    nile: "assets/locations/nile_sunset.jpg",
+    night: "assets/locations/cairo_night.jpg",
+  };
 
-    // Stylized realistic silhouette bust
-    ctx.fillStyle = "#0F172A";
-    ctx.beginPath(); ctx.ellipse(256, 470, 185, 165, 0, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#D97706";
-    ctx.beginPath(); ctx.ellipse(256, 465, 95, 70, 0, Math.PI, Math.PI * 2); ctx.fill();
-
-    // Head + Skin tone
-    ctx.fillStyle = ch.gender === "female" ? "#F1C27D" : "#E0AC69";
-    ctx.beginPath(); ctx.ellipse(256, 215, 78, 95, 0, 0, Math.PI * 2); ctx.fill();
-
-    // Hair / Turban / Hijab
-    ctx.fillStyle = ch.dialect?.includes("صعيد") && ch.gender === "male" ? "#F8FAFC" : "#111827";
+  function makeOfflinePortrait(ch = {}, idx = 0) {
+    const info = `${ch.name || ""} ${ch.role || ""} ${ch.dialect || ""} ${ch.defaultOutfit || ""}`;
     if (ch.gender === "female") {
-      ctx.beginPath(); ctx.ellipse(256, 205, 96, 112, 0, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
-    } else {
-      ctx.beginPath(); ctx.ellipse(256, 140, 82, 46, 0, Math.PI, Math.PI * 2); ctx.fill();
+      if (/نفيس|شيخ|أم|حاج|كبير|صعيد/i.test(info)) return REAL_CAST_PHOTOS.nafisa;
+      return idx % 2 === 0 ? REAL_CAST_PHOTOS.nafisa : REAL_CAST_PHOTOS.layla;
     }
-
-    // Eyes & Eyebrows
-    ctx.fillStyle = "#1E293B";
-    ctx.beginPath(); ctx.arc(226, 210, 7, 0, Math.PI * 2); ctx.arc(286, 210, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(210, 192, 30, 5); ctx.fillRect(272, 192, 30, 5);
-
-    // Mustache/Beard for male
-    if (ch.gender === "male") {
-      ctx.fillStyle = "#1F2937";
-      ctx.beginPath(); ctx.ellipse(256, 260, 32, 9, 0, 0, Math.PI * 2); ctx.fill();
+    if (/غنيم|حاج|عمدة|كبير العائلة|شيخ|باشا|زعيم/i.test(info) || Number(ch.age || 0) >= 48) {
+      return REAL_CAST_PHOTOS.ghoneim;
     }
-
-    // Bottom cinematic title plate
-    ctx.fillStyle = "rgba(2,6,23,0.78)"; ctx.fillRect(0, 420, 512, 92);
-    ctx.textAlign = "center"; ctx.fillStyle = "#FDE68A";
-    ctx.font = "900 28px Cairo, sans-serif"; ctx.fillText(ch.name || "بطل كميت", 256, 462);
-    ctx.fillStyle = "#CBD5E1"; ctx.font = "700 18px Cairo, sans-serif";
-    ctx.fillText(`${ch.role || ""} · ${ch.voiceId || ""}`, 256, 492);
-    return c.toDataURL("image/jpeg", 0.86);
+    if (/ظابط|ضابط|بوليس|مقدم|رائد|محقق|شرط/i.test(info)) {
+      return REAL_CAST_PHOTOS.officer;
+    }
+    if (/شيكا|مسجل|بلطج|شعب|حار|صايع|خصم|عصاب|دراع/i.test(info)) {
+      return REAL_CAST_PHOTOS.shika;
+    }
+    if (/منصور|بطل|شاب|هواري/i.test(info)) {
+      return REAL_CAST_PHOTOS.mansour;
+    }
+    const malePool = [REAL_CAST_PHOTOS.mansour, REAL_CAST_PHOTOS.ghoneim, REAL_CAST_PHOTOS.shika, REAL_CAST_PHOTOS.officer];
+    return malePool[idx % malePool.length];
   }
 
-  function makeOfflineLocation(loc, idx = 0) {
-    const c = document.createElement("canvas");
-    c.width = 896; c.height = 512;
-    const ctx = c.getContext("2d");
-    const isNight = /ليل|ظلام|مطر|رعب|بوليس/i.test(`${loc.nameAr} ${loc.timeAr}`);
-    const g = ctx.createLinearGradient(0, 0, 0, 512);
-    if (isNight) {
-      g.addColorStop(0, "#020617"); g.addColorStop(0.55, "#1E293B"); g.addColorStop(1, "#0F172A");
-    } else {
-      g.addColorStop(0, "#7C2D12"); g.addColorStop(0.55, "#D97706"); g.addColorStop(1, "#1C1917");
-    }
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 896, 512);
-
-    // Sun / Moon glow
-    ctx.fillStyle = isNight ? "rgba(186,230,253,0.85)" : "rgba(254,240,138,0.88)";
-    ctx.beginPath(); ctx.arc(isNight ? 720 : 448, isNight ? 110 : 210, isNight ? 42 : 76, 0, Math.PI * 2); ctx.fill();
-
-    // Egyptian Skyline Silhouettes (Minarets, Arches, Palms, Pyramids)
-    ctx.fillStyle = "#090D16";
-    ctx.fillRect(0, 340, 896, 172);
-    for (let x = 30; x < 860; x += 110) {
-      const bh = 90 + ((x * 37 + idx * 53) % 130);
-      ctx.fillRect(x, 340 - bh, 82, bh);
-      // Warm lit windows
-      ctx.fillStyle = "rgba(251, 191, 36, 0.7)";
-      for (let wy = 340 - bh + 18; wy < 320; wy += 28) {
-        ctx.fillRect(x + 16, wy, 14, 14);
-        ctx.fillRect(x + 48, wy, 14, 14);
-      }
-      ctx.fillStyle = "#090D16";
-    }
-    // Islamic dome & minaret silhouette
-    ctx.beginPath(); ctx.arc(448, 250, 62, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillRect(340, 130, 18, 210);
-    ctx.fillRect(540, 150, 16, 190);
-
-    ctx.fillStyle = "rgba(2,6,23,0.72)"; ctx.fillRect(24, 24, 460, 64);
-    ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 2; ctx.strokeRect(24, 24, 460, 64);
-    ctx.textAlign = "right"; ctx.fillStyle = "#FDE68A"; ctx.font = "900 22px Cairo, sans-serif";
-    ctx.fillText(`📍 ${loc.nameAr}`, 468, 55);
-    ctx.fillStyle = "#94A3B8"; ctx.font = "700 15px Cairo, sans-serif";
-    ctx.fillText(`${loc.timeAr || ""} · ${loc.moodAr || ""}`, 468, 78);
-    return c.toDataURL("image/jpeg", 0.85);
+  function makeOfflineLocation(loc = {}, idx = 0) {
+    const info = `${loc.nameAr || ""} ${loc.timeAr || ""} ${loc.moodAr || ""}`;
+    if (/ليل|مطر|زقاق|ظلام|بوليس|تحقيق|رعب|حار/i.test(info)) return REAL_LOCATION_PHOTOS.night;
+    if (/دوار|صعيد|قنا|بيت|فانوس|قصر/i.test(info)) return idx % 2 === 0 ? REAL_LOCATION_PHOTOS.dawwar : REAL_LOCATION_PHOTOS.courtyard;
+    if (/نيل|كورنيش|قاهر|بحر/i.test(info)) return REAL_LOCATION_PHOTOS.nile;
+    const pool = [REAL_LOCATION_PHOTOS.dawwar, REAL_LOCATION_PHOTOS.night, REAL_LOCATION_PHOTOS.courtyard, REAL_LOCATION_PHOTOS.nile];
+    return pool[idx % pool.length];
   }
 
   window.KEMET_SEASON = {

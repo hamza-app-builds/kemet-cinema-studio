@@ -149,7 +149,30 @@ export default {
       }
     }
 
-    // 5) POST /api/proxy-fetch — CORS-safe Remote ZIP / Watermark Image Fetcher
+    // 5) POST /api/tts — Real Arabic MP3 Speech Stream (routes cleanly into WebAudio & MP4 export!)
+    if ((url.pathname === "/api/tts" && (request.method === "GET" || request.method === "POST"))) {
+      let text = url.searchParams.get("text") || "";
+      if (!text && request.method === "POST") {
+        const b = await request.json().catch(() => ({}));
+        text = String(b.text || "");
+      }
+      text = text.trim().slice(0, 200);
+      if (!text) return json({ ok: false, error: "Empty text" }, 400);
+      try {
+        const r = await fetch(`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=ar&q=${encodeURIComponent(text)}`, {
+          headers: { "User-Agent": "Mozilla/5.0" },
+        });
+        if (r.ok) {
+          return new Response(r.body, {
+            status: 200,
+            headers: { "Content-Type": "audio/mpeg", ...CORS },
+          });
+        }
+      } catch (_) {}
+      return json({ ok: false, error: "TTS upstream unavailable" }, 502);
+    }
+
+    // 6) POST /api/proxy-fetch — CORS-safe Remote ZIP / Watermark Image Fetcher
     if (url.pathname === "/api/proxy-fetch" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const target = String(body.url || "").trim();
@@ -162,6 +185,6 @@ export default {
       });
     }
 
-    return json({ ok: true, service: "KEMET Cinema AI Free Worker v5.0", endpoints: ["/api/quota", "/api/plan", "/api/image", "/api/video", "/api/proxy-fetch"] });
+    return json({ ok: true, service: "KEMET Cinema AI Free Worker v5.6", endpoints: ["/api/quota", "/api/plan", "/api/image", "/api/tts", "/api/video", "/api/proxy-fetch"] });
   },
 };

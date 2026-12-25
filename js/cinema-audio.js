@@ -105,6 +105,13 @@
       try {
         streamDest = ctx.createMediaStreamDestination();
         compressor.connect(streamDest);
+        // Silent carrier keeps MediaStreamDestination active for MediaRecorder across all browsers!
+        const carrier = ctx.createOscillator();
+        const carrierGain = ctx.createGain();
+        carrierGain.gain.value = 0.00001;
+        carrier.connect(carrierGain);
+        carrierGain.connect(streamDest);
+        carrier.start();
       } catch (_) {}
     }
     if (ctx.state === "suspended") {
@@ -389,7 +396,23 @@
       } catch (_) {}
     }
 
-    // 3. Cloudflare Pages Neural Egyptian TTS (/api/tts) — only when hosted on Pages/Worker backend!
+    // 3. User's Cloudflare Worker /api/tts (Streams real Arabic MP3 directly into WebAudio + MP4 Export!)
+    const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
+    if (workerUrl) {
+      try {
+        const res = await fetch(`${workerUrl}/api/tts?text=${encodeURIComponent(clean.slice(0, 200))}`);
+        if (res.ok) {
+          const ab = await res.arrayBuffer();
+          if (ab.byteLength > 400) {
+            const decoded = await ac.decodeAudioData(ab);
+            const out = await playBufferThroughDSP(decoded);
+            return finishSpeech(out.durationMs);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 4. Cloudflare Pages Neural Egyptian TTS (/api/tts) — only when hosted on Pages/Worker backend!
     const isStaticHost = location.protocol === "file:" || /\.github\.io$/i.test(location.hostname) || /^(127\.0\.0\.1|localhost)$/i.test(location.hostname);
     if (!isStaticHost) {
       try {
@@ -406,9 +429,9 @@
       } catch (_) {}
     }
 
-    // 4. Web SpeechSynthesis with Explicit Arabic Voice Selection (Chrome / Safari / Edge)
+    // 5. Web SpeechSynthesis ONLY when an actual Arabic voice is installed (NEVER read Arabic with an English voice!)
     const arVoice = pickArabicVoice(vp.gender);
-    if ("speechSynthesis" in window && (arVoice || !navigator.onLine)) {
+    if ("speechSynthesis" in window && arVoice) {
       syntheticTalkUntil = Date.now() + estMs;
       return await new Promise((resolve) => {
         try {
@@ -416,8 +439,8 @@
           window.speechSynthesis.resume();
           const u = new SpeechSynthesisUtterance(clean);
           activeUtterance = u;
-          u.lang = arVoice?.lang || "ar-EG";
-          if (arVoice) u.voice = arVoice;
+          u.lang = arVoice.lang || "ar-EG";
+          u.voice = arVoice;
           u.rate = finalRate;
           u.pitch = finalPitch;
           u.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
@@ -441,7 +464,7 @@
       });
     }
 
-    // 5. Online Arabic Audio Fallback when browser has zero local Arabic TTS voices!
+    // 6. Online Arabic Audio Fallback when browser has zero local Arabic TTS voices!
     if (navigator.onLine) {
       const playedOnline = await new Promise((resolve) => {
         try {
@@ -472,32 +495,21 @@
       if (playedOnline) return finishSpeech(estMs);
     }
 
-    // 6. Final Web SpeechSynthesis attempt even without explicit Arabic voice tag
+    // Honest fallback: silent visual pacing (NEVER feed Arabic text to an English OS voice!)
     syntheticTalkUntil = Date.now() + estMs;
-    if ("speechSynthesis" in window) {
-      return await new Promise((resolve) => {
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(clean);
-          activeUtterance = u;
-          u.lang = "ar-EG";
-          u.rate = finalRate;
-          u.pitch = finalPitch;
-          u.volume = Math.max(0, Math.min(1, MIX.dialogueVol));
-          let done = false;
-          const finish = () => { if (!done) { done = true; activeUtterance = null; syntheticTalkUntil = 0; resolve(finishSpeech(estMs)); } };
-          u.onend = finish;
-          u.onerror = finish;
-          setTimeout(finish, estMs + 1200);
-          window.speechSynthesis.speak(u);
-        } catch (_) {
-          setTimeout(() => { syntheticTalkUntil = 0; resolve(finishSpeech(estMs)); }, estMs);
-        }
-      });
-    }
     await new Promise((r) => setTimeout(r, estMs));
     syntheticTalkUntil = 0;
     return finishSpeech(estMs);
+  }
+
+  function getVoiceEngineStatus() {
+    if ((localStorage.getItem("kemet_cinema_gpu_url_v1") || "").trim()) return { ok: true, label: "🚀 صوت مصري عصبي (GPU)" };
+    if (window.KemetNative?.isTtsReady?.()) return { ok: true, label: "📱 نطق عربي أصلي (Android APK)" };
+    if (window.KEMET_ACCOUNTS?.getProviderValue?.("worker")) return { ok: true, label: "☁️ صوت عربي (Cloudflare Worker)" };
+    const arV = pickArabicVoice("male");
+    if (arV) return { ok: true, label: `🔊 صوت عربي من المتصفح (${arV.name.slice(0, 18)})` };
+    if (navigator.onLine) return { ok: true, label: "🌐 نطق عربي أونلاين (احتياطي)" };
+    return { ok: false, label: "⚠️ لا يوجد صوت عربي مثبّت في هذا المتصفح (شغّل APK أندرويد أو اربط Worker)" };
   }
 
   /* =========================================================================
@@ -858,6 +870,7 @@
     AMBIENCE_LIST,
     ensureAudio,
     unlockAudio,
+    getVoiceEngineStatus,
     setMix,
     getMix,
     getOutputStream,

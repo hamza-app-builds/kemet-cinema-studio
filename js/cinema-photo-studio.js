@@ -214,52 +214,73 @@
 
   function detectEmotionFromText(line) {
     const t = String(line || "");
-    if (/رعب|ظلام|خوف|شبح|فجر|دم|قتل|سر|غامض/i.test(t)) return { emotion: "mystery", sfx: "heartbeat", vfx: "storm_lightning" };
-    if (/مفاجأة|انفجار|عرض|حصري|أقوى|بسرعة|نار|مستحيل|حماس/i.test(t)) return { emotion: "excited", sfx: "dramatic_boom", vfx: "fire_sparks" };
-    if (/حزن|دموع|فراق|وداع|وحيد|ذكرى|ألم|غاب/i.test(t)) return { emotion: "sad", sfx: "none", vfx: "fog_smoke" };
-    if (/همس|سري|خبي|اوعى حد|اسمعني بهدوء/i.test(t)) return { emotion: "whisper", sfx: "none", vfx: "dust_motes" };
-    return { emotion: "dramatic", sfx: "dramatic_boom", vfx: "dust_motes" };
+    const isNight = /بالليل|ليل|ليلاً|ظلام|عتمة|فجر|جوه البيت|صوت غريب/i.test(t);
+    const hasDoor = /باب|خشب|خبط|طرق/i.test(t);
+    const hasWind = /رياح|هوا/i.test(t);
+    const hasRain = /مطر|ممطر/i.test(t);
+    const sfx = hasDoor ? "door_slam" : hasWind ? "wind_desert" : /رعد|برق/i.test(t) ? "thunder_clap" : /صوت غريب|رعب|خوف|ظلام/i.test(t) ? "heartbeat" : "dramatic_boom";
+    const vfx = hasRain ? "rain" : (hasWind || isNight) ? "fog_smoke" : /نار|شرار/i.test(t) ? "fire_sparks" : "dust_motes";
+    if (/رعب|ظلام|خوف|شبح|صوت غريب|غامض|فجأة/i.test(t)) return { emotion: "mystery", sfx, vfx, isNight: true };
+    if (/مفاجأة|انفجار|عرض|حصري|أقوى|بسرعة|نار|مستحيل|حماس/i.test(t)) return { emotion: "excited", sfx, vfx, isNight };
+    if (/حزن|حزينة|دموع|فراق|وداع|وحيد|ذكرى|ألم|غاب|أمه|والدته/i.test(t)) return { emotion: "sad", sfx, vfx, isNight };
+    if (/همس|سري|خبي|اوعى حد|اسمعني بهدوء/i.test(t)) return { emotion: "whisper", sfx, vfx, isNight };
+    return { emotion: "dramatic", sfx, vfx, isNight };
+  }
+
+  function pickSemanticPhotoForSlide(line, globalNight, userCustomImgs, idx) {
+    if (userCustomImgs.length) return userCustomImgs[idx % userCustomImgs.length];
+    const t = String(line || "");
+    if (/أمه|والدته|الأم|مامته|ست|سيدة|عجوز|نفيس/i.test(t)) return "assets/cast/nafisa.jpg";
+    if (/أخت|بنت|فتاة|ليلى|سارة|مريم|زوجت/i.test(t)) return "assets/cast/layla.jpg";
+    if (/ضابط|ظابط|شرط|محقق|بوليس/i.test(t)) return "assets/cast/officer.jpg";
+    if (/أبوه|والده|عمد|حاج|شيخ|كبير/i.test(t)) return "assets/cast/ghoneim.jpg";
+    if (/صوت غريب|جوه البيت|باب|خشب|ظلام|بالليل|ليل|فجر|زقاق/i.test(t)) return "assets/locations/cairo_night.jpg";
+    if (/حسن|شاب|بطل|راجع|منصور|رجل/i.test(t)) return globalNight ? "assets/cast/shika.jpg" : "assets/cast/mansour.jpg";
+    if (/قنا|قرية|دوار|صعيد/i.test(t)) return globalNight ? "assets/locations/cairo_night.jpg" : "assets/locations/dawwar_sunset.jpg";
+    return globalNight ? "assets/locations/cairo_night.jpg" : "assets/cast/mansour.jpg";
   }
 
   function autoSplitScriptToSlides(photoProj, rawText) {
-    const lines = String(rawText || "")
-      .split(/[\n.!؟]+/)
+    const full = String(rawText || "").trim();
+    const lines = full
+      .split(/[\n.!؟،]+/)
       .map((s) => s.trim())
       .filter((s) => s.length > 3);
     if (!lines.length) return photoProj;
 
-    const existingImgs = photoProj.slides.map((s) => s.img).filter(Boolean);
-    const fallbackImgs = [
-      "assets/cast/mansour.jpg",
-      "assets/cast/ghoneim.jpg",
-      "assets/cast/nafisa.jpg",
-      "assets/cast/shika.jpg",
-      "assets/locations/dawwar_sunset.jpg",
-      "assets/locations/cairo_night.jpg",
-    ];
-    const imgs = existingImgs.length ? existingImgs : fallbackImgs;
+    const globalNight = /بالليل|ليل|ليلاً|ظلام|فجر|عتمة/i.test(full);
+    if (/حزين|حزينة|دموع|فراق/i.test(full)) photoProj.musicMood = "sad_ney";
+    else if (/رعب|صوت غريب|غامض/i.test(full)) photoProj.musicMood = "horror_drone";
+    if (/رياح|هوا/i.test(full)) photoProj.ambienceId = "desert_wind";
+    else if (/مطر/i.test(full)) photoProj.ambienceId = "rain_night";
+
+    // Preserve user-uploaded photos (data:image/...) if present; otherwise pick semantically faithful 35mm photos!
+    const userCustomImgs = (photoProj.slides || []).map((s) => s.img).filter((src) => /^data:image\//i.test(String(src || "")));
     const cams = ["zoom_in", "pan_left", "zoom_out", "pulse", "pan_right", "dolly_punch"];
 
     photoProj.slides = lines.slice(0, 24).map((line, i) => {
       const parts = line.split("|");
       const hasPipe = parts.length >= 2;
-      const headline = hasPipe ? parts[0].trim() : line.split(/\s+/).slice(0, 4).join(" ");
       const narration = hasPipe ? parts.slice(1).join(" ").trim() : line;
+      const cleanHead = hasPipe ? parts[0].trim() : narration.replace(/^و?(خطاف|مشهد\s*\d+)\s*:?\s*/i, "").trim();
+      const headline = cleanHead.length <= 44 ? cleanHead : `${cleanHead.split(/\s+/).slice(0, 7).join(" ")}`;
       const det = detectEmotionFromText(narration);
+      const isDark = det.isNight || globalNight;
       return {
         id: `ps_${Date.now()}_${i}`,
-        img: imgs[i % imgs.length],
+        img: pickSemanticPhotoForSlide(narration, globalNight, userCustomImgs, i),
         headline,
         narration,
         emotion: det.emotion,
         camera: cams[i % cams.length],
         vfx: det.vfx,
-        light: det.emotion === "mystery" ? "police_strobe" : "golden_sunset",
+        light: isDark ? "lightning_flash" : "golden_sunset",
         sfx: det.sfx,
-        lut: det.emotion === "mystery" ? "dark_cinema" : "saidi_warm",
+        lut: isDark ? "dark_cinema" : (det.emotion === "sad" ? "vintage_90s" : "saidi_warm"),
       };
     });
     savePhotoProject(photoProj);
+    window.KEMET_ACCOUNTS?.recordQuotaUse?.("local_studio", 1);
     return photoProj;
   }
 
@@ -333,7 +354,7 @@
       else cur = test;
     }
     if (cur) lines.push(cur);
-    return lines.slice(0, 3);
+    return lines.slice(0, 4);
   }
 
   function drawKineticArabicText(ctx, proj, slide, w, h, elapsedSec, estDurSec, energy) {
@@ -935,16 +956,28 @@
       return await new Promise((resolve) => {
         recorder.onstop = () => {
           const blob = new Blob(chunks, { type: recMime || "video/webm" });
+          const sizeKb = Math.round(blob.size / 1024);
+          if (blob.size < 2048) {
+            onStatus?.("⚠️ المتصفح لم ينتج بيانات فيديو صالحة — جرّب متصفح Chrome أو خفّض الدقة.");
+            resolve({ exported: false, sizeKb: 0, error: "empty_blob" });
+            return;
+          }
+          window.KEMET_ACCOUNTS?.recordQuotaUse?.("local_studio", 1);
           const url = URL.createObjectURL(blob);
+          const fname = `kemet-photo-cinema.${recExt}`;
           const a = document.createElement("a");
           a.href = url;
-          a.download = `kemet-photo-cinema.${recExt}`;
+          a.download = fname;
           a.click();
-          onStatus?.(`✅ تم تصدير الفيديو بالصور والصوت (${recExt.toUpperCase()}) بنجاح!`);
-          resolve({ exported: true, blobUrl: url, ext: recExt });
+          onStatus?.(`✅ تم تصدير ملف فيديو حقيقي (${fname} · ${sizeKb} KB)!`);
+          resolve({ exported: true, blobUrl: url, ext: recExt, sizeKb, filename: fname });
         };
         recorder.stop();
       });
+    }
+    if (recordVideo) {
+      onStatus?.("⚠️ هذا المتصفح لا يدعم تسجيل الفيديو المباشر (MediaRecorder).");
+      return { exported: false, sizeKb: 0, error: "unsupported_recorder" };
     }
     onStatus?.("✅ اكتمل عرض الفيديو السينمائي بالصور!");
     return { exported: false };

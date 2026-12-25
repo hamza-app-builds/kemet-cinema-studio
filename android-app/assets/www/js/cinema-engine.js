@@ -21,7 +21,7 @@
     if (imgCache.has(src)) return Promise.resolve(imgCache.get(src));
     return new Promise((resolve) => {
       const im = new Image();
-      im.crossOrigin = "anonymous";
+      if (/^https?:\/\//i.test(src)) im.crossOrigin = "anonymous";
       im.onload = () => { imgCache.set(src, im); resolve(im); };
       im.onerror = () => resolve(null);
       im.src = src;
@@ -39,7 +39,7 @@
     }));
   }
 
-  function drawCover(ctx, img, x, y, w, h, zoom = 1.0, panX = 0, panY = 0) {
+  function drawCover(ctx, img, x, y, w, h, zoom = 1.0, panX = 0, panY = 0, alignY = 0.22) {
     if (!img || !img.width || !img.height) return;
     const ir = img.width / img.height;
     const tr = w / h;
@@ -47,7 +47,7 @@
     if (ir > tr) { dh = h * zoom; dw = dh * ir; }
     else { dw = w * zoom; dh = dw / ir; }
     const dx = x + (w - dw) / 2 + panX;
-    const dy = y + (h - dh) / 2 + panY;
+    const dy = y + (h - dh) * alignY + panY;
     ctx.drawImage(img, dx, dy, dw, dh);
   }
 
@@ -298,7 +298,8 @@
     ctx.direction = "rtl";
     ctx.fillStyle = "#FBBF24";
     ctx.font = `900 ${Math.round(h * 0.034)}px Cairo, sans-serif`;
-    const meta = `${speakerName || "الممثل"}${emotion ? ` (${emotion})` : ""}${outfitBadge ? ` · 👗 ${outfitBadge.slice(0, 26)}` : ""}`;
+    const cleanOutfit = outfitBadge ? String(outfitBadge).replace(/\([^)]*$/, "").trim().slice(0, 28) : "";
+    const meta = `${speakerName || "الممثل"}${emotion ? ` (${emotion})` : ""}${cleanOutfit ? ` · 👗 ${cleanOutfit}` : ""}`;
     ctx.fillText(meta, w * 0.925, barY + Math.round(h * 0.055));
 
     ctx.fillStyle = "#FFFFFF";
@@ -311,28 +312,26 @@
   }
 
   function drawLetterbox(ctx, w, h, sceneTitle, badgeRight, channelName = "") {
-    const lh = Math.round(h * 0.055);
+    const lh = Math.round(h * 0.058);
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, lh);
     ctx.fillRect(0, h - lh, w, lh);
-    ctx.font = `700 ${Math.round(h * 0.024)}px Cairo, sans-serif`;
+    ctx.font = `800 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
     if (sceneTitle) {
-      ctx.fillStyle = "rgba(253, 230, 138, 0.88)";
+      ctx.fillStyle = "rgba(253, 230, 138, 0.92)";
       ctx.textAlign = "right";
-      ctx.fillText(`🎬 ${channelName || "كميت سينما AI"} · ${sceneTitle.slice(0, 52)}`, w - 16, lh - 8);
+      ctx.fillText(`🎬 ${channelName || "كميت دراما HD"} · ${sceneTitle.slice(0, 48)}`, w - 16, lh - 9);
     }
     if (badgeRight) {
       ctx.fillStyle = "rgba(148, 163, 184, 0.9)";
       ctx.textAlign = "left";
-      ctx.fillText(badgeRight, 16, lh - 8);
+      ctx.fillText(badgeRight, 16, lh - 9);
     }
-    if (channelName) {
-      ctx.save();
-      ctx.fillStyle = "rgba(245, 158, 11, 0.78)";
-      ctx.font = `900 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
-      ctx.textAlign = "left";
-      ctx.fillText(`📺 ${channelName}`, 18, lh + Math.round(h * 0.045));
-      ctx.restore();
+    const wm = window.KEMET_ACCOUNTS?.getWatermark?.();
+    if (wm && wm.enabled && window.KEMET_PHOTO_STUDIO?.drawWatermark) {
+      const wmImg = wm.src ? imgCache.get(wm.src) || null : null;
+      if (wm.src && !wmImg) loadImageCached(wm.src);
+      window.KEMET_PHOTO_STUDIO.drawWatermark(ctx, wm, wmImg, w, h, Math.floor(performance.now() / 30));
     }
   }
 
@@ -382,6 +381,13 @@
             }
           } catch (_) {}
         }
+        const sizeKb = Math.round(finalBlob.size / 1024);
+        if (finalBlob.size < 2048) {
+          onStatus?.("⚠️ تعذر إنتاج ملف فيديو صالح في هذا المتصفح (حجم 0 KB) — جرّب Chrome أو شغّل المشهد.");
+          resolve({ exported: false, sizeKb: 0 });
+          return;
+        }
+        window.KEMET_ACCOUNTS?.recordQuotaUse?.("local_studio", 1);
         const filename = `${baseName}.${finalExt}`;
         const url = URL.createObjectURL(finalBlob);
         if (autoDownload) {
@@ -389,11 +395,11 @@
           a.href = url;
           a.download = filename;
           a.click();
-          onStatus?.(`✅ تم تصدير وحفظ الفيديو (${filename}) بنجاح على جهازك!`);
+          onStatus?.(`✅ تم تصدير ملف فيديو حقيقي (${filename} · ${sizeKb} KB)!`);
         } else {
-          onStatus?.(`✅ جاهز للعرض في مشغل الفيديو الداخلي (${finalExt.toUpperCase()})!`);
+          onStatus?.(`✅ جاهز للعرض في مشغل الفيديو الداخلي (${finalExt.toUpperCase()} · ${sizeKb} KB)!`);
         }
-        resolve({ exported: true, blobUrl: url, ext: finalExt, sizeKb: Math.round(finalBlob.size / 1024) });
+        resolve({ exported: true, blobUrl: url, ext: finalExt, sizeKb });
       };
       recorder.stop();
     });
@@ -495,34 +501,29 @@
       ctx.fill();
       ctx.restore();
     }
-    // 4) ESTABLISHING WIDE (Shows locked Location prominently with actor inset card or full wide shot!)
-    else if (shotType === "establishing_wide" && locImg) {
-      drawCover(ctx, locImg, 0, 0, w, h, 1.02 + Math.min(0.12, elapsed * 0.025), panX, speakBobY);
+    // 4) ESTABLISHING WIDE (Full-Frame 35mm Cinema Composition — NO corner inset boxes!)
+    else if (shotType === "establishing_wide") {
       if (spImg) {
-        // Framed live speaker portrait inset over the establishing wide location!
-        const pw = Math.round(w * 0.34);
-        const ph = Math.round(h * 0.46);
-        const px = Math.round(w * 0.06);
-        const py = Math.round(h * 0.14);
-        ctx.save();
-        ctx.shadowColor = "rgba(0,0,0,0.7)";
-        ctx.shadowBlur = 18;
-        ctx.beginPath();
-        ctx.rect(px, py, pw, ph);
-        ctx.clip();
-        drawCover(ctx, spImg, px, py, pw, ph, speakZoom, 0, speakBobY * 0.6);
-        ctx.restore();
-        ctx.strokeStyle = "#F59E0B";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(px, py, pw, ph);
+        // Full-frame dramatic 35mm portrait with gentle cinematic dolly & living breathing motion
+        drawCover(ctx, spImg, 0, 0, w, h, speakZoom * 1.04, panX * 0.7, speakBobY, 0.20);
+        // Subtle cinema vignette & depth contrast so the shot feels like Arri Alexa 35mm film
+        const vg = ctx.createRadialGradient(w * 0.5, h * 0.38, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+        vg.addColorStop(0, "rgba(0,0,0,0)");
+        vg.addColorStop(1, "rgba(2,6,23,0.52)");
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, w, h);
+      } else if (locImg) {
+        drawCover(ctx, locImg, 0, 0, w, h, 1.04 + Math.min(0.12, elapsed * 0.025), panX, speakBobY, 0.5);
+      } else {
+        drawActorPlaceholder(ctx, speaker, 0, 0, w, h, energy, locImg);
       }
     }
     // 5) DEFAULT CLOSE-UP / POV / FLASHBACK
     else {
-      if (locImg && !spImg) {
-        drawCover(ctx, locImg, 0, 0, w, h, speakZoom, panX, speakBobY);
-      } else if (spImg) {
-        drawCover(ctx, spImg, 0, 0, w, h, speakZoom, panX, speakBobY);
+      if (spImg) {
+        drawCover(ctx, spImg, 0, 0, w, h, speakZoom * 1.08, panX, speakBobY, 0.20);
+      } else if (locImg) {
+        drawCover(ctx, locImg, 0, 0, w, h, speakZoom, panX, speakBobY, 0.5);
       } else {
         drawActorPlaceholder(ctx, speaker, 0, 0, w, h, energy, locImg);
       }
@@ -557,6 +558,7 @@
     showCredits = true,
   }) {
     stopPlayback();
+    window.KEMET_AUDIO?.unlockAudio?.();
     playing = true;
 
     const ratio = project.aspectRatio || "16:9";

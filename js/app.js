@@ -322,131 +322,170 @@
   function setGpuUrl(u) { localStorage.setItem(GPU_KEY, String(u || "").trim()); }
 
   /* =========================================================================
-   * LOCAL SMART FALLBACK FOR AUTO-SERIES FROM ANY PROMPT (Works Offline Too!)
+   * FAITHFUL ARABIC PROMPT PARSER FOR SERIES PRODUCTION (NO CANNED OVERWRITES!)
+   * Extracts actual character names, gender, location, night/day, music, SFX & hook!
    * ========================================================================= */
   function buildOfflineSeriesFromPrompt(promptText) {
-    const low = String(promptText || "").toLowerCase();
-    const isComedy = /كوميد|ضحك|مضحك|هزار|عائل/i.test(low);
-    const isPolice = /بوليس|ظابط|تحقيق|جريم|مباحث|قتل|قضي/i.test(low);
-    const isHorror = /رعب|جن|لعن|قصر|مهجور|خوف/i.test(low);
+    const raw = String(promptText || "").trim();
+    const low = raw.toLowerCase();
+
+    const isComedy = /كوميد|ضحك|مضحك|هزار/i.test(low);
+    const isPolice = /بوليس|ظابط|ضابط|تحقيق|جريم|مباحث|قتل|قضي/i.test(low);
+    const isHorror = /رعب|جن|لعن|مسكون|خوف|صوت غريب|مرعب/i.test(low);
+    const isSad = /حزين|حزينة|شجن|دموع|فراق|مؤثر/i.test(low);
+    const isSaidi = /صعيد|قنا|أسيوط|سوهاج|الأقصر|أسوان|قرية|قريته|دوار/i.test(low);
     const isShaabi = /حارة|شعب|بلطج|شقي|مسجل|معلم/i.test(low);
-    const isPharaoh = /فرعون|معبد|تاريخ|ملك|قديم/i.test(low);
-    const isAlex = /إسكندر|اسكندر|بحر|ميناء/i.test(low);
-    const isMed = /مستشف|طبيب|طوارئ|دكتور|ممرض/i.test(low);
+    const isNight = /بالليل|ليل|ليلاً|ظلام|فجر|منتصف الليل|عتمة/i.test(low);
+    const hasWind = /رياح|هوا|عاصف/i.test(low);
+    const hasWoodDoor = /باب|خشب|خبط|طرق/i.test(low);
+    const hasRain = /مطر|ممطر/i.test(low);
+    const hasSand = /عاصفة رمل|رمال/i.test(low);
 
-    const preset = isComedy ? "family_comedy" : isPolice ? "police_thriller" : isHorror ? "egypt_horror" : isShaabi ? "ramadan_shaabi" : isPharaoh ? "pharaonic_hist" : "saidi_epic";
-    const prObj = (window.KEMET_CATALOG?.DIRECTOR_PRESETS || []).find((x) => x.id === preset) || window.KEMET_CATALOG.DIRECTOR_PRESETS[0];
-
-    const pickTpl = (names) => {
-      const tpls = window.KEMET_CATALOG?.CAST_TEMPLATES || [];
-      return names.map((nm, i) => {
-        const t = tpls.find((x) => x.name.includes(nm)) || tpls[i] || tpls[0];
-        return {
-          id: `c${i + 1}`,
-          name: t.name,
-          role: t.role,
-          gender: t.gender,
-          dialect: t.dialect,
-          voiceId: t.voiceId,
-          age: "32",
-          defaultOutfit: t.outfit,
-          defaultOutfitEn: t.outfitEn,
-          visualDnaEn: `Photorealistic cinematic portrait of ${t.dna}, 85mm lens, dramatic lighting, ultra detailed`,
-          seed: 310000 + i * 71231,
-          photo: "",
-        };
+    // 1) Extract REAL characters mentioned in user's prompt (NEVER overwrite with canned Mansour/Ghoneim!)
+    const commonNames = [
+      ["حسن", "male", "M03"], ["أحمد", "male", "M01"], ["محمد", "male", "M01"], ["يوسف", "male", "M03"],
+      ["عمر", "male", "M01"], ["كريم", "male", "M07"], ["خالد", "male", "M01"], ["طارق", "male", "M06"],
+      ["محمود", "male", "M02"], ["علي", "male", "M01"], ["سالم", "male", "M02"], ["منصور", "male", "M03"],
+      ["إبراهيم", "male", "M02"], ["مصطفى", "male", "M01"], ["فارس", "male", "M03"], ["مازن", "male", "M01"],
+      ["سارة", "female", "F01"], ["مريم", "female", "F01"], ["فاطمة", "female", "F03"], ["ليلى", "female", "F01"],
+      ["نور", "female", "F06"], ["سلمى", "female", "F01"], ["هند", "female", "F02"], ["زينب", "female", "F03"],
+    ];
+    const dialect = isSaidi ? "صعيدي" : isShaabi ? "شعبي قاهري" : "مصري قاهري";
+    const chars = [];
+    const addChar = (name, role, gender, voiceId, outfit, photo) => {
+      if (chars.some((c) => c.name === name)) return;
+      chars.push({
+        id: `c${chars.length + 1}`,
+        name, role, gender, dialect, voiceId,
+        age: gender === "female" && /أم|والد/i.test(name) ? "55" : "32",
+        defaultOutfit: outfit,
+        defaultOutfitEn: gender === "female" ? "authentic traditional Egyptian shawl and modest dress" : (isSaidi ? "traditional Upper Egyptian dark galabeya and shawl" : "dark Egyptian casual jacket"),
+        visualDnaEn: `Photorealistic 35mm cinema portrait of Egyptian ${gender === "female" ? "woman" : "man"} (${name}), authentic lighting, 85mm lens`,
+        seed: 310000 + chars.length * 71231,
+        photo,
       });
     };
 
-    const chars = isComedy
-      ? pickTpl(["كريم الكوميدي", "أم كريم", "نور الكوميدية", "عم حسن"])
-      : isShaabi
-      ? pickTpl(["المعلم جابر", "شيكا المسجّل", "المُعلّمة رضا", "بُندق"])
-      : isPolice
-      ? pickTpl(["المقدم طارق", "كمال بيه", "الأستاذة مريم", "شيكا"])
-      : isHorror
-      ? pickTpl(["د. شريف", "المذيعة رنا", "العرافة أم هاشم"])
-      : isAlex
-      ? pickTpl(["حمادة الإسكندراني", "المُعلّمة رضا", "كمال بيه"])
-      : isMed
-      ? pickTpl(["د. شريف", "سلمى", "المقدم طارق"])
-      : pickTpl(["منصور الصعيدي", "الحاج غنيم", "الشيخة نفيسة", "شيكا"]);
+    for (const [nm, g, vid] of commonNames) {
+      if (new RegExp(`(^|[\\s،.:«"'])${nm}([\\s،.:»"']|$)`).test(raw)) {
+        const label = isSaidi && g === "male" && chars.length === 0 ? `${nm} الصعيدي` : nm;
+        addChar(label, chars.length === 0 ? "البطل الرئيسي" : "شخصية رئيسية", g, vid,
+          g === "female" ? "ملابس مصرية محتشمة" : (isSaidi ? "جلباب صعيدي داكن وشال" : "جاكيت داكن"),
+          g === "female" ? "assets/cast/layla.jpg" : "assets/cast/mansour.jpg");
+      }
+    }
+    if (/أمه|والدته|الأم|مامته|أمي/i.test(raw)) {
+      addChar("الأم", "والدة البطل", "female", "F03", "شال صعيدي أسود وطرحة تقليدية", "assets/cast/nafisa.jpg");
+    }
+    if (/أخته|شقيقته/i.test(raw)) {
+      addChar("الأخت", "شقيقة البطل", "female", "F01", "ملابس مصرية أنيقة", "assets/cast/layla.jpg");
+    }
+    if (/أبوه|والده|الحاج|العمدة/i.test(raw)) {
+      addChar("الوالد", "كبير العائلة", "male", "M02", "جلباب صعيدي وعمة بيضاء", "assets/cast/ghoneim.jpg");
+    }
+    if (/ظابط|ضابط|محقق/i.test(raw)) {
+      addChar("الضابط المحقق", "رئيس المباحث", "male", "M06", "بدلة شرطة داكنة", "assets/cast/officer.jpg");
+    }
+    if (!chars.length) {
+      addChar("بطل الحكاية", "البطل الرئيسي", "male", "M01", "ملابس درامية مصرية", "assets/cast/mansour.jpg");
+    }
+    if (chars.length === 1) {
+      addChar("الشاهد الغامض", "شخصية محورية", "male", "M02", "جلباب داكن", "assets/cast/ghoneim.jpg");
+    }
 
-    const loc1Name = isComedy ? "صالة شقة مصرية دافئة" : isPolice ? "غرفة تحقيق مباحث بمصباح واحد" : isHorror ? "قصر مهجور مسكون بالضباب" : isShaabi ? "قهوة بلدي في حارة مصرية" : isPharaoh ? "معبد الكرنك الفرعوني بالمشاعل" : isAlex ? "ميناء صيد ومراكب الإسكندرية" : isMed ? "غرفة عمليات وعناية مركزة" : "دوار العمدة الكبير (قنا)";
-    const loc2Name = isPolice || isShaabi ? "زقاق ضيق مبلل بالمطر" : "كورنيش النيل وكوبري قصر النيل";
+    // 2) Extract REAL Location, Time, Music, SFX & VFX faithfully
+    const placeMatch = raw.match(/(?:في|إلى|داخل|قريته في|قرية|مدينة|شارع|بيت|قصر|دوار)\s+([^\s،.!؟]+(?:\s+[^\s،.!؟]+){0,2})/);
+    const loc1Name = placeMatch ? placeMatch[0].trim() : (isSaidi ? "قرية في قنا" : "القاهرة القديمة");
+    const loc2Name = /البيت|الدار|المنزل|جوه البيت/i.test(raw) ? "مدخل البيت القديم من الداخل" : loc1Name;
+
+    const timeAr = isNight ? "ليلاً في الظلام والهدوء" : "وقت الغروب";
+    const colorLut = isNight || isHorror ? "dark_cinema" : isSad ? "vintage_90s" : "saidi_warm";
+    const musicMood = isSad ? "sad_ney" : isHorror ? "horror_drone" : isComedy ? "comedy_playful" : isPolice ? "drama_tense" : "saidi_oud";
+    const weatherVfx = hasRain ? "rain" : hasSand ? "sandstorm" : (hasWind || isNight) ? "fog_smoke" : "dust_motes";
+    const sfx1 = hasWind ? "wind_desert" : hasWoodDoor ? "door_slam" : isHorror ? "heartbeat" : "dramatic_boom";
+    const sfx2 = hasWoodDoor ? "door_slam" : isHorror ? "heartbeat" : "dramatic_boom";
+    const locPhoto = isNight ? "assets/locations/cairo_night.jpg" : (isSaidi ? "assets/locations/dawwar_sunset.jpg" : "assets/locations/nile_sunset.jpg");
+
+    // 3) Extract REAL Cliffhanger / Hook from prompt (NEVER drop it!)
+    const hookMatch = raw.match(/(?:خطاف|وفجأة|فجأة|صوت غريب|ونهاية|المفاجأة)[^.!؟\n]*/);
+    const hookText = hookMatch ? hookMatch[0].replace(/^خطاف\s*:?\s*/, "").trim() : "";
+
+    const hero = chars[0];
+    const second = chars[1];
+    const isMother = second.name === "الأم";
+    const titleShort = raw.split(/[،.!؟\n]/)[0].trim().slice(0, 48) || `حكاية ${hero.name}`;
+
     const locs = [
-      { id: "loc1", nameAr: loc1Name, timeAr: isPolice || isHorror ? "ليلة ممطرة رطبة" : "وقت الغروب الذهبي", moodAr: prObj.name, locked: true, seed: 551100, photo: "", promptEn: `Photorealistic 35mm cinematic establishing shot in Egypt (${loc1Name}), ${prObj.name} atmosphere, dramatic lighting, no people, 8k` },
-      { id: "loc2", nameAr: loc2Name, timeAr: "ليلاً في الظلام", moodAr: "غموض وتشويق بوليسي", locked: true, seed: 662200, photo: "", promptEn: `Photorealistic 35mm cinematic establishing shot in Egypt (${loc2Name}) at night, glowing reflections, no people, 8k` },
+      { id: "loc1", nameAr: loc1Name, timeAr, moodAr: isSad ? "دراما حزينة" : isHorror ? "غموض وتشويق" : "دراما مصرية", locked: true, seed: 551100, photo: locPhoto, promptEn: `Photorealistic 35mm cinematic shot of ${loc1Name} in Egypt, ${isNight ? "dark atmospheric night lighting" : "warm sunset lighting"}, authentic Egyptian architecture, 8k` },
+      { id: "loc2", nameAr: loc2Name, timeAr, moodAr: "ذروة وتشويق", locked: true, seed: 662200, photo: isNight ? "assets/locations/cairo_night.jpg" : "assets/locations/lantern_courtyard.jpg", promptEn: `Photorealistic 35mm cinematic interior of ${loc2Name} in Egypt at ${isNight ? "night with dim warm lantern" : "dusk"}, dramatic shadows, 8k` },
     ];
 
-    const titleShort = promptText.split(/[:،.!\n]/)[0].trim().slice(0, 42) || "مسلسل كميت الجديد";
     return ensureProjectDefaults({
       seriesTitle: titleShort,
-      tagline: promptText.slice(0, 95),
-      genre: prObj.name,
-      directorPreset: prObj.id,
-      colorLut: prObj.lut,
-      aspectRatio: prObj.ratio,
-      musicMood: prObj.music,
+      tagline: raw.slice(0, 140),
+      genre: isSad ? "دراما إنسانية حزينة" : isHorror ? "غموض وتشويق" : isSaidi ? "دراما صعيدية" : "دراما مصرية",
+      directorPreset: isHorror ? "egypt_horror" : isPolice ? "police_thriller" : "saidi_epic",
+      colorLut,
+      aspectRatio: "16:9",
+      musicMood,
       seasonNumber: 1,
       episodeNumber: 1,
-      episodeTitle: `الحلقة الأولى: بداية ${titleShort}`,
+      episodeTitle: `الحلقة ١: ${titleShort}`,
       locations: locs,
       characters: chars,
       scenes: [
         {
           id: "s1",
-          title: "المشهد ١: الشرارة الأولى",
+          title: `المشهد ١: عودة ${hero.name} إلى ${loc1Name}`,
           locationId: "loc1",
           location: loc1Name,
-          timeOfDay: locs[0].timeAr,
+          timeOfDay: timeAr,
           cameraMove: "slow_zoom_in",
-          shotType: "establishing_wide",
+          shotType: "close_up",
           vfxMode: "pre_prompt",
-          weatherVfx: prObj.vfx,
-          dynamicLight: isPolice ? "police_strobe" : isHorror ? "lightning_flash" : "golden_sunset",
-          colorLut: prObj.lut,
-          musicMood: prObj.music,
-          sfxCue: isComedy ? "comedy_boing" : "dramatic_boom",
-          outfitOverrides: { [chars[0].id]: chars[0].defaultOutfit, [chars[1].id]: chars[1].defaultOutfit },
-          outfitOverridesEn: { [chars[0].id]: chars[0].defaultOutfitEn, [chars[1].id]: chars[1].defaultOutfitEn },
+          weatherVfx,
+          dynamicLight: isNight ? "lightning_flash" : "golden_sunset",
+          colorLut,
+          musicMood,
+          sfxCue: sfx1,
+          outfitOverrides: { [hero.id]: hero.defaultOutfit, [second.id]: second.defaultOutfit },
+          outfitOverridesEn: { [hero.id]: hero.defaultOutfitEn, [second.id]: second.defaultOutfitEn },
           accessoryOverrides: {},
           accessoryOverridesEn: {},
           wardrobeImages: {},
           sceneImage: "",
           imagePromptEn: locs[0].promptEn,
-          videoPromptEn: `Slow cinematic dolly-in, Egyptian actors speaking intensely with natural blinking and lip-sync, 24fps film grain`,
+          videoPromptEn: `Slow cinematic dolly-in at ${isNight ? "night" : "dusk"}, ${hero.name} arriving home in Egypt, 24fps`,
           dialogue: [
-            { charId: chars[0].id, lineAr: isComedy ? "اسمعيني يا ماما قبل ما تزعقي، أنا عندي خطة عبقرية هتحل كل حاجة النهارده!" : "كفاية كلام لحد هنا… الحقيقة اللي مخبيينها طول السنين دي آن الأوان تتكشف!", emotion: isComedy ? "متحمس" : "حازم", acousticEnv: "normal" },
-            { charId: chars[1].id, lineAr: isComedy ? "يا لهوي من خططك! آخر مرة سمعت كلامك البيت كله اتقلب على دماغنا!" : "إنت بتلعب بالنار ومش عارف بتقف قدام مين… اسمع الكلام وامشي من هنا دلوقتي!", emotion: isComedy ? "مصدومة" : "تهديد", acousticEnv: "normal" },
-            { charId: (chars[2] || chars[0]).id, lineAr: "اللعبة لسه بتبدأ، واللي جاي مفيش حد عامل حسابه عليه!", emotion: "حاسمة", acousticEnv: "normal" },
+            { charId: hero.id, lineAr: isMother ? `يا أمه… أنا ${hero.name}، رجعتلك أخيرًا في الليل ده عشان أطمن عليكي.` : `أخيرًا رجعت لـ ${loc1Name}… كل حاجة هنا لسه زي ما هي وسط السكون ده.`, emotion: isSad ? "حزين ومشتاق" : "متأثر", acousticEnv: "normal" },
+            { charId: second.id, lineAr: isMother ? `يا حبيبي يا ${hero.name}! نورت البيت يا ضنايا… ادخل بسرعة الهوا ساقع بره!` : `حمد الله على السلامة يا ${hero.name}… بس جيتك في الوقت ده وراها حكاية كبيرة!`, emotion: isSad ? "متأثرة ودافئة" : "حذر", acousticEnv: "normal" },
           ],
         },
         {
           id: "s2",
-          title: "المشهد ٢: المكالمة الحاسمة والمواجهة",
+          title: hookText ? `المشهد ٢ (الخطاف): ${hookText}` : `المشهد ٢: اللحظة الحاسمة داخل ${loc2Name}`,
           locationId: "loc2",
           location: loc2Name,
-          timeOfDay: "ليلاً",
+          timeOfDay: timeAr,
           cameraMove: "dolly_dramatic",
-          shotType: isPolice ? "split_phone" : "two_shot",
-          vfxMode: "auto_ai",
-          weatherVfx: isPolice || isHorror ? "rain" : "dust_motes",
-          dynamicLight: isPolice ? "police_strobe" : "neon_pulse",
-          colorLut: prObj.lut,
-          musicMood: prObj.music,
-          sfxCue: isPolice ? "phone_ring" : "heartbeat",
-          outfitOverrides: { [chars[0].id]: "جاكيت داكن للمشهد الليلي", [chars[1].id]: chars[1].defaultOutfit },
-          outfitOverridesEn: { [chars[0].id]: "wearing dark night jacket", [chars[1].id]: chars[1].defaultOutfitEn },
-          accessoryOverrides: { [chars[0].id]: "ممسك بالموبايل في مكالمة عاجلة" },
-          accessoryOverridesEn: { [chars[0].id]: "holding a smartphone to ear during an urgent call" },
+          shotType: "two_shot",
+          vfxMode: "pre_prompt",
+          weatherVfx,
+          dynamicLight: isNight ? "fire_flicker" : "golden_sunset",
+          colorLut,
+          musicMood: hookText ? "horror_drone" : musicMood,
+          sfxCue: sfx2,
+          outfitOverrides: { [hero.id]: hero.defaultOutfit, [second.id]: second.defaultOutfit },
+          outfitOverridesEn: { [hero.id]: hero.defaultOutfitEn, [second.id]: second.defaultOutfitEn },
+          accessoryOverrides: {},
+          accessoryOverridesEn: {},
           wardrobeImages: {},
           sceneImage: "",
           imagePromptEn: locs[1].promptEn,
-          videoPromptEn: `Two-shot dramatic conversation, alternating intense glances and speaking movement, 24fps film`,
+          videoPromptEn: `Tense dramatic two-shot inside Egyptian house at night, sudden suspenseful turn, 24fps`,
           dialogue: [
-            { charId: chars[1].id, lineAr: "تفتكر إنك كسبت الجولة دي؟ استنى بس لما تشوف المفاجأة اللي مستنياك في الحلقة الجاية!", emotion: "ماكر", acousticEnv: isPolice ? "phone" : "normal" },
-            { charId: chars[0].id, lineAr: "أنا مستعد لكل حاجة… ومش هرجع خطوة لورا مهما حصل!", emotion: "واثق", acousticEnv: isPolice ? "phone" : "normal" },
+            { charId: second.id, lineAr: hookText ? `استنى يا ${hero.name}… اسمع! في ${hookText}! مين اللي جوه؟!` : `اسمعني كويس يا ${hero.name}… في حاجة غريبة بتحصل جوه البيت من أيام!`, emotion: "خوف وتوتر", acousticEnv: "whisper" },
+            { charId: hero.id, lineAr: hookText ? `خليكي مكانك يا ${second.name}… أنا هدخل أشوف إيه مصدر ${hookText} ده بنفسي!` : `ما تخافيش… أنا هنا دلوقتي ومش هسيبك غير لما نعرف الحقيقة كاملة!`, emotion: "حازم ومتوتر", acousticEnv: "normal" },
           ],
         },
       ],
@@ -637,6 +676,7 @@ ${scTxt}`;
       }
       SELECTED_SCENE_IDX = 0;
       SELECTED_CAST_IDX = 0;
+      window.KEMET_ACCOUNTS?.recordQuotaUse?.("local_studio", 1);
       saveProject();
 
       if (autoGenImages) {
@@ -2035,18 +2075,32 @@ ${scTxt}`;
     const playCur = document.getElementById("playCurScBtn");
     if (playCur && canvas) playCur.onclick = () => window.KEMET_ENGINE.playEpisode({ ...playOpts(false, false), scenesToPlay: [PROJECT.scenes[SELECTED_SCENE_IDX] || PROJECT.scenes[0]] });
     const expVid = document.getElementById("exportVidBtn");
-    if (expVid && canvas) expVid.onclick = () => window.KEMET_ENGINE.playEpisode(playOpts(true, true));
+    if (expVid && canvas) {
+      expVid.onclick = async () => {
+        const res = await window.KEMET_ENGINE.playEpisode(playOpts(true, true));
+        if (res && res.blobUrl && res.sizeKb > 0) {
+          RENDERED_VIDEO_URL = res.blobUrl;
+          RENDERED_VIDEO_EXT = res.ext || "webm";
+          showToast(`✅ تم تصدير ملف فيديو حقيقي (${res.sizeKb} KB · ${RENDERED_VIDEO_EXT.toUpperCase()})!`);
+          render();
+        } else {
+          showToast("⚠️ لم ينتج المتصفح ملف فيديو صالح — جرّب متصفح Chrome أو أعد المحاولة.");
+        }
+      };
+    }
 
     const renToVid = document.getElementById("renderToVideoElBtn");
     if (renToVid && canvas) {
       renToVid.onclick = async () => {
         showToast(`🎞️ جاري رندر الحلقة (${EXPORT_QUALITY}) داخل مشغّل الفيديو المدمج...`);
         const res = await window.KEMET_ENGINE.playEpisode(playOpts(true, false));
-        if (res && res.blobUrl) {
+        if (res && res.blobUrl && res.sizeKb > 0) {
           RENDERED_VIDEO_URL = res.blobUrl;
           RENDERED_VIDEO_EXT = res.ext || "webm";
-          showToast(`✅ جاهز! الحلقة اتفتحت في مشغّل الفيديو المدمج (${RENDERED_VIDEO_EXT.toUpperCase()})!`);
+          showToast(`✅ جاهز! الحلقة اتفتحت في مشغّل الفيديو (${res.sizeKb} KB · ${RENDERED_VIDEO_EXT.toUpperCase()})!`);
           render();
+        } else {
+          showToast("⚠️ لم ينتج المتصفح ملف فيديو صالح.");
         }
       };
     }

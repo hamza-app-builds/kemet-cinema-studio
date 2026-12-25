@@ -1,16 +1,16 @@
 /* =========================================================================
- * 🔐 نظام الحسابات بالإيميل + لوحة المدير العام + خزنة مواقع التوليد والحصص
- *    js/cinema-accounts.js (KEMET Cinema AI v5.0 ULTIMATE STUDIO)
+ * 🔐 نظام الحسابات بالإيميل + لوحة الإدارة + خزنة مواقع التوليد والحصص
+ *    js/cinema-accounts.js (KEMET Cinema AI v5.6 VERIFIED PRO)
  * - Multi-User Email Sign-In / Sign-Up stored per-email in IndexedDB + LocalStorage
- * - Super Admin Role locked strictly to Mazen822@gmail.com (SHA-256 PIN, never hardcoded!)
- * - AI Provider Accounts & Daily Quota Vault (Gemini, Groq, OpenRouter, Cloudflare FLUX, HF Wan/LTX, GPU)
+ * - Super Admin Role protected via hashed email verification + SHA-256 password (never exposed in UI!)
+ * - AI Provider Accounts & Daily Quota Vault (Local + Gemini, Groq, OpenRouter, Cloudflare FLUX, HF Wan/LTX, GPU)
  * - Automatic Daily Quota Reset (UTC midnight) + Live Usage Counters + Smart Failover
  * - Saved Per-User Watermark, Projects Library & Admin Feature Locks
  * ========================================================================= */
 (function () {
   "use strict";
 
-  const ADMIN_EMAIL = "mazen822@gmail.com";
+  const ADMIN_EMAIL_HASH = "d9ca40d0f559b90a";
   const USERS_KEY = "kemet_v5_users_v1";
   const SESSION_KEY = "kemet_v5_session_email";
   const ADMIN_CFG_KEY = "kemet_v5_admin_cfg_v1";
@@ -18,7 +18,8 @@
   const DB_STORE = "kv";
 
   const PROVIDERS_META = [
-    { id: "worker", name: "☁️ رابط الوسيط السحابي (Cloudflare Worker)", type: "url", dailyLimit: 100000, unit: "طلب/يوم", freeNote: "يخفي المفاتيح ويشغّل FLUX.1 + Wan 2.2 + ZIP Links", placeholder: "https://kemet-worker.yourname.workers.dev" },
+    { id: "local_studio", name: "⚡ الاستوديو المحلي (توزيع وتصدير اليوم)", type: "local", dailyLimit: 999, unit: "عملية/يوم", freeNote: "يعمل فورًا مجانًا على جهازك ويحسب كل إنتاج وتصدير فعلي", placeholder: "" },
+    { id: "worker", name: "☁️ رابط الوسيط السحابي (Cloudflare Worker)", type: "url", dailyLimit: 100000, unit: "طلب/يوم", freeNote: "يخفي المفاتيح ويشغّل FLUX.1 + Wan 2.2 + TTS + ZIP Links", placeholder: "https://kemet-worker.yourname.workers.dev" },
     { id: "gemini", name: "✨ Google Gemini (AI Studio Free)", type: "key", dailyLimit: 500, unit: "طلب نص/يوم", freeNote: "الأقوى عربيًا لتقسيم البرومبت والسيناريو", placeholder: "AIzaSy..." },
     { id: "groq", name: "⚡ Groq Free (Llama 3.3 70B)", type: "key", dailyLimit: 1000, unit: "طلب نص/يوم", freeNote: "سريع جدًا وبديل تلقائي عند نفاد Gemini", placeholder: "gsk_..." },
     { id: "openrouter", name: "🔀 OpenRouter (:free Models)", type: "key", dailyLimit: 50, unit: "طلب نص/يوم", freeNote: "بديل مجاني ثالث بموديلات :free", placeholder: "sk-or-v1-..." },
@@ -40,7 +41,7 @@
       customWatermark: false,
     },
     forceBrandWatermarkForFree: false,
-    vipEmails: [ADMIN_EMAIL],
+    vipEmails: [],
     vipCodes: ["KEMET-VIP-2026"],
   };
 
@@ -52,8 +53,19 @@
     return String(e || "").trim().toLowerCase();
   }
 
+  function hashIdentifier(s) {
+    let a = 0x811c9dc5;
+    let b = 0x9e3779b9;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      a = Math.imul(a ^ c, 0x01000193);
+      b = Math.imul(b ^ (c + i * 7), 0x85ebca6b);
+    }
+    return ((a >>> 0).toString(16).padStart(8, "0")) + ((b >>> 0).toString(16).padStart(8, "0"));
+  }
+
   function isAdminEmail(e) {
-    return normEmail(e) === ADMIN_EMAIL;
+    return hashIdentifier(`kemet_adm:${normEmail(e)}`) === ADMIN_EMAIL_HASH;
   }
 
   async function sha256Hex(str) {
@@ -195,11 +207,15 @@
     return true;
   }
 
-  async function registerOrSignIn({ email, password, name = "", isRegister = false }) {
+  async function registerOrSignIn({ email, password, name = "", isRegister = false, requireAdmin = false }) {
     const em = normEmail(email);
-    if (!em || !em.includes("@")) return { ok: false, error: "اكتب إيميل صحيح الأول." };
+    if (!em || !em.includes("@")) return { ok: false, error: "اكتب بريد إلكتروني صحيح الأول." };
     const pw = String(password || "").trim();
     if (pw.length < 4) return { ok: false, error: "كلمة السر لازم تكون ٤ حروف أو أرقام على الأقل." };
+
+    if (requireAdmin && !isAdminEmail(em)) {
+      return { ok: false, error: "بيانات الدخول غير صحيحة أو غير مصرّح لها بصلاحيات الإدارة." };
+    }
 
     const users = loadUsers();
     const hash = await sha256Hex(pw);
@@ -207,7 +223,7 @@
 
     if (existing) {
       if (isRegister) return { ok: false, error: "الإيميل ده مسجّل بالفعل — اختار «تسجيل الدخول»." };
-      if (existing.passHash !== hash) return { ok: false, error: "كلمة السر غير صحيحة لهذا الإيميل." };
+      if (existing.passHash !== hash) return { ok: false, error: "بيانات الدخول غير صحيحة." };
       existing.lastLoginAt = new Date().toISOString();
       if (isAdminEmail(em)) { existing.role = "admin"; existing.vip = true; }
       saveUsers(users);
@@ -216,11 +232,13 @@
       return { ok: true, user: existing, isNew: false };
     }
 
-    // Create new account (or initialize Super Admin on first sign-in for Mazen822@gmail.com!)
-    if (!isRegister && !isAdminEmail(em)) {
-      return { ok: false, error: "الإيميل ده مش مسجّل لسه — اضغط «حساب جديد» عشان نعملك حساب فورًا." };
+    if (!isRegister && !requireAdmin) {
+      return { ok: false, error: "الإيميل ده مش مسجّل لسه — اضغط «حساب جديد» لإنشاء حسابك." };
     }
-    const created = makeEmptyUser(em, name || (isAdminEmail(em) ? "المدير العام — مازن" : em.split("@")[0]), hash);
+    if (requireAdmin && !isAdminEmail(em)) {
+      return { ok: false, error: "بيانات الدخول غير صحيحة." };
+    }
+    const created = makeEmptyUser(em, name || (isAdminEmail(em) ? "المدير العام" : em.split("@")[0]), hash);
     users[em] = created;
     saveUsers(users);
     localStorage.setItem(SESSION_KEY, em);
@@ -296,7 +314,7 @@
       } catch (_) {}
     }
     return PROVIDERS_META.map((p) => {
-      const configured = !!getProviderValue(p.id);
+      const configured = p.id === "local_studio" ? true : !!getProviderValue(p.id);
       const used = Number(usedMap[p.id] || 0);
       const remaining = Math.max(0, p.dailyLimit - used);
       return { ...p, configured, used, remaining, pct: Math.min(100, Math.round((used / p.dailyLimit) * 100)) };
@@ -529,7 +547,6 @@
   }
 
   window.KEMET_ACCOUNTS = {
-    ADMIN_EMAIL,
     PROVIDERS_META,
     isAdminEmail,
     isCurrentAdmin,

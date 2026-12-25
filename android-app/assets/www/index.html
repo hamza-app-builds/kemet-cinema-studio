@@ -3,62 +3,100 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>كميت — KEMET Cinema AI v3.0 ULTRA | استوديو إنتاج وإخراج المسلسلات المصرية</title>
-  <meta name="description" content="استوديو كميت سينما AI v3.0 ULTRA: خط زمن مونتاج ٤ تراكات زي CapCut، تحريك وجوه وشفاه MP4 عبر GPU مجاني، خريطة ٣٠ حلقة رمضان، تتر وأغنية مسلسل، ترجمة كاريوكي TikTok و 1080p MP4، مكساج بـ Auto-Ducking، ٤٠ صوت مصري و٣٨٤٠+ لوكيشن." />
-  <meta name="theme-color" content="#0B1120" />
+  <title>كميت — KEMET Cinema AI v5.6 VERIFIED PRO | استوديو السينما والفيديو بالصور</title>
+  <meta name="description" content="استوديو كميت v5.6: تحليل برومبت عربي أمين ١٠٠٪، تصدير فيديو مُتحقق بالملف الفعلي، محرك نطق عربي صريح، ووتر مارك فوري، وحسابات محمية مع عدّاد حصص حي." />
+  <meta name="theme-color" content="#070B14" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261225c4" />
+  <link rel="stylesheet" href="styles.css?v=20261225c9" />
 </head>
 <body>
+  <!-- Slim Single-Row World-Class Header (52px desktop / 48px mobile) -->
   <header class="topbar">
-    <div class="container topbar-inner">
+    <div class="topbar-inner">
       <div class="brand">
-        <img src="icons/icon.svg" alt="كميت" width="40" height="40" class="brand-logo" />
-        <div>
-          <div class="brand-title">كميت <span class="gold">KEMET CINEMA AI</span> <span class="badge badge-gold">v3.0 ULTRA</span></div>
-          <div class="brand-sub">٤ تراكات مونتاج · ٣٠ حلقة رمضان · 1080p MP4 · Auto-Ducking · تحريك شفاه GPU</div>
-        </div>
+        <img src="icons/icon.svg" alt="كميت" width="30" height="30" class="brand-logo" />
+        <div class="brand-title">كميت <span class="gold">AI</span> <span class="badge badge-gold hide-xs">v5.6</span></div>
+        <span class="pill hide-xs" id="netBadge">⚡ جاهز</span>
       </div>
       <div class="topbar-actions">
-        <span class="pill" id="netBadge">🌐 جاهز</span>
-        <button type="button" class="btn btn-danger btn-sm" id="globalStopAudioBtn" title="إيقاف أي صوت أو عرض شغال فورًا">⏹️ إيقاف الصوت</button>
-        <button type="button" class="btn btn-outline btn-sm" id="exportProjBtn" title="حفظ ملف المسلسل على الميموري كارد">💾 حفظ</button>
-        <label class="btn btn-outline btn-sm" style="cursor:pointer" title="فتح ملف مسلسل أو برومبت محفوظ">
-          📂 فتح
+        <button type="button" class="btn btn-outline btn-sm" id="authHeaderBtn" title="تسجيل الدخول بالإيميل">👤 دخول</button>
+        <button type="button" class="icon-act" id="adminHeaderBtn" title="دخول الإدارة">👑</button>
+        <button type="button" class="icon-act danger" id="globalStopAudioBtn" title="إيقاف أي صوت أو عرض">⏹️</button>
+        <button type="button" class="icon-act hide-xs" id="exportProjBtn" title="حفظ المشروع">💾</button>
+        <label class="icon-act hide-xs" style="cursor:pointer" title="فتح مشروع محفوظ">
+          📂
           <input type="file" id="importProjInp" accept=".json" hidden />
         </label>
-        <a class="btn btn-gold btn-sm" href="downloads/kemet-cinema-ai.apk" download="Kemet-Cinema-AI-v3.0-ULTRA.apk">📱 تحميل التطبيق APK</a>
+        <a class="btn btn-gold btn-sm" href="downloads/kemet-cinema-ai.apk" download="Kemet-Cinema-AI-v5.6.apk">📱 APK</a>
       </div>
     </div>
   </header>
 
-  <nav class="studio-tabs-bar" aria-label="أقسام الاستوديو">
-    <div class="container studio-tabs" id="studioTabs">
-      <button type="button" class="stab active" data-tab="autopilot">⚡ المخرج الآلي والـ ٣٠ حلقة</button>
-      <button type="button" class="stab" data-tab="director">🎬 المشغّل و٤ تراكات مونتاج</button>
-      <button type="button" class="stab" data-tab="cast">👥 الأبطال (٤٠ صوت + استنساخ)</button>
-      <button type="button" class="stab" data-tab="locations">📍 اللوكيشنات (٣٨٤٠+)</button>
-      <button type="button" class="stab" data-tab="wardrobe">👗 الملابس والإكسسوارات</button>
-      <button type="button" class="stab" data-tab="scenes">📝 المشاهد والحوار</button>
-      <button type="button" class="stab" data-tab="prompts">✨ البرومبت الماستر والبرومو</button>
-      <button type="button" class="stab" data-tab="cloudgpu">☁️ GPU v3.0 (شفاه + MP4)</button>
-    </div>
+  <div class="app-shell">
+    <!-- Desktop Fixed Right Icon Rail (ALL Tools visible — ZERO clipping!) -->
+    <aside class="icon-rail" aria-label="أقسام الاستوديو">
+      <button type="button" class="rail-btn stab active" data-tab="autopilot"><i>⚡</i><span>البداية</span></button>
+      <button type="button" class="rail-btn stab" data-tab="photostudio"><i>🖼️</i><span>بالصور</span></button>
+      <button type="button" class="rail-btn stab" data-tab="director"><i>🎬</i><span>المونتاج</span></button>
+      <button type="button" class="rail-btn stab" data-tab="cast"><i>👥</i><span>الأبطال</span></button>
+      <button type="button" class="rail-btn stab" data-tab="locations"><i>📍</i><span>اللوكيشن</span></button>
+      <button type="button" class="rail-btn stab" data-tab="wardrobe"><i>👗</i><span>الملابس</span></button>
+      <button type="button" class="rail-btn stab" data-tab="scenes"><i>📝</i><span>المشاهد</span></button>
+      <button type="button" class="rail-btn stab" data-tab="prompts"><i>✨</i><span>البرومبت</span></button>
+      <button type="button" class="rail-btn stab" data-tab="accounts"><i>🔐</i><span>حساباتي</span></button>
+      <button type="button" class="rail-btn stab" data-tab="cloudgpu"><i>☁️</i><span>GPU</span></button>
+    </aside>
+
+    <!-- Main Studio Workspace -->
+    <main id="app" class="main-content"></main>
+  </div>
+
+  <!-- Mobile Bottom App Bar (CapCut / TikTok Studio Style) -->
+  <nav class="bottom-nav" aria-label="تنقل الموبايل">
+    <button type="button" class="bnav-btn stab active" data-tab="autopilot"><i>⚡</i><span>البداية</span></button>
+    <button type="button" class="bnav-btn stab" data-tab="photostudio"><i>🖼️</i><span>بالصور</span></button>
+    <button type="button" class="bnav-btn stab" data-tab="director"><i>🎬</i><span>المونتاج</span></button>
+    <button type="button" class="bnav-btn stab" data-tab="accounts"><i>🔐</i><span>حساباتي</span></button>
+    <button type="button" class="bnav-btn" id="moreSheetBtn"><i>☰</i><span>المزيد</span></button>
   </nav>
 
-  <main id="app" class="container main-content"></main>
+  <!-- Mobile More Tools Sheet -->
+  <div id="moreSheet" class="more-sheet hidden" role="dialog" aria-label="باقي أدوات الاستوديو">
+    <div class="more-sheet-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong>🎬 باقي أقسام استوديو كميت v5.6</strong>
+        <button type="button" class="btn btn-outline btn-sm" id="closeMoreSheetBtn">✕ إغلاق</button>
+      </div>
+      <div class="grid-2">
+        <button type="button" class="sfx-btn sheet-tab-btn" data-tab="cast">👥 الأبطال والأصوات (٤٠)</button>
+        <button type="button" class="sfx-btn sheet-tab-btn" data-tab="locations">📍 مكتبة اللوكيشنات</button>
+        <button type="button" class="sfx-btn sheet-tab-btn" data-tab="wardrobe">👗 الملابس والإكسسوارات</button>
+        <button type="button" class="sfx-btn sheet-tab-btn" data-tab="scenes">📝 محرر المشاهد والحوار</button>
+        <button type="button" class="sfx-btn sheet-tab-btn" data-tab="prompts">✨ البرومبت الماستر والبرومو</button>
+        <button type="button" class="sfx-btn sheet-tab-btn" data-tab="cloudgpu">☁️ سيرفر GPU المجاني</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Email Sign-In / Sign-Up / Admin Modal -->
+  <div id="authModal" class="more-sheet hidden" role="dialog" aria-label="تسجيل الدخول"></div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="js/cinema-catalog.js?v=20261225c4" defer></script>
-  <script src="js/cinema-audio.js?v=20261225c4" defer></script>
-  <script src="js/cinema-season.js?v=20261225c4" defer></script>
-  <script src="js/cinema-timeline.js?v=20261225c4" defer></script>
-  <script src="js/cinema-engine.js?v=20261225c4" defer></script>
-  <script src="js/app.js?v=20261225c4" defer></script>
+  <script src="js/cinema-catalog.js?v=20261225c9" defer></script>
+  <script src="js/cinema-accounts.js?v=20261225c9" defer></script>
+  <script src="js/cinema-zip.js?v=20261225c9" defer></script>
+  <script src="js/cinema-audio.js?v=20261225c9" defer></script>
+  <script src="js/cinema-season.js?v=20261225c9" defer></script>
+  <script src="js/cinema-timeline.js?v=20261225c9" defer></script>
+  <script src="js/cinema-photo-studio.js?v=20261225c9" defer></script>
+  <script src="js/cinema-engine.js?v=20261225c9" defer></script>
+  <script src="js/cinema-v5-ui.js?v=20261225c9" defer></script>
+  <script src="js/app.js?v=20261225c9" defer></script>
 </body>
 </html>

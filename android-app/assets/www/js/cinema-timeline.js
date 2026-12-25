@@ -1,12 +1,9 @@
 /* =========================================================================
- * 🎞️ محرك خط الزمن متعدد التراكات (4-Track Pro NLE) + محرر الكادر بالسحب
- *    js/cinema-timeline.js (KEMET Cinema AI v3.0 ULTRA)
- * - 4 Parallel Tracks (CapCut / Premiere style) with Time Ruler & Playhead:
- *     Track 1: Video / Scene Clips (Split, Reorder, Duration, AI MP4 Badge)
- *     Track 2: Dialogue Lines with Visual Audio Waveforms
- *     Track 3: Music Mood Track with Auto-Ducking Visual Dips
- *     Track 4: VFX, Dynamic Lighting & Karaoke Subtitle Markers
- * - Interactive Drag & Drop Stage Composer (move/scale/flip actors on canvas!)
+ * 🎞️ محرك خط الزمن متعدد التراكات (4-Track Pro NLE + Live Playhead Scrubber)
+ *    js/cinema-timeline.js (KEMET Cinema AI v4.0 WORLD-CLASS)
+ * - Scrubbable Playhead Slider jumping instantaneously across scenes!
+ * - Zero Mobile Overflow (clean proportional clips inside any viewport width!)
+ * - Interactive Drag & Drop Stage Composer (Touch & Mouse)
  * ========================================================================= */
 (function () {
   "use strict";
@@ -24,53 +21,50 @@
   function render4TrackTimelineHtml(project, selectedIdx, autoDucking = true) {
     const scenes = project.scenes || [];
     const totalSec = scenes.reduce((acc, s) => acc + estimateSceneSec(s), 0) || 1;
-    const ticks = [];
-    for (let t = 0; t <= totalSec; t += Math.max(2, Math.ceil(totalSec / 8))) {
-      ticks.push(`00:${String(t).padStart(2, "0")}`);
-    }
+    const playheadVal = scenes.length > 1 ? Math.round((selectedIdx / (scenes.length - 1)) * 100) : 0;
 
     const videoTrack = scenes.map((s, i) => {
       const dur = estimateSceneSec(s);
-      const pct = Math.max(14, Math.round((dur / totalSec) * 100));
       const hasMp4 = !!s.aiVideoUrl;
-      return `<button type="button" class="nle-clip nle-vid ${i === selectedIdx ? "active" : ""}" data-idx="${i}" style="flex:${pct}">
-        <span>🎬 م${i + 1}: ${esc((s.title || "").slice(0, 16))}</span>
-        <small>${dur}ث ${hasMp4 ? "· 🎥 MP4 AI" : ""}</small>
+      return `<button type="button" class="nle-clip nle-vid ${i === selectedIdx ? "active" : ""}" data-idx="${i}" style="flex:${dur}">
+        <span>🎬 م${i + 1}: ${esc((s.title || "").replace(/^المشهد\s*\d+\s*:\s*/, "").slice(0, 14))}</span>
+        <small>${dur}ث ${hasMp4 ? "· MP4" : ""}</small>
       </button>`;
     }).join("");
 
     const dialTrack = scenes.map((s, i) => {
       const dur = estimateSceneSec(s);
-      const pct = Math.max(14, Math.round((dur / totalSec) * 100));
-      const bars = Array.from({ length: 10 }, (_, k) => `<i style="height:${6 + ((k * 7 + i * 5) % 14)}px"></i>`).join("");
-      return `<button type="button" class="nle-clip nle-dial ${i === selectedIdx ? "active" : ""}" data-idx="${i}" style="flex:${pct}">
+      const bars = Array.from({ length: 8 }, (_, k) => `<i style="height:${4 + ((k * 7 + i * 5) % 10)}px"></i>`).join("");
+      return `<button type="button" class="nle-clip nle-dial ${i === selectedIdx ? "active" : ""}" data-idx="${i}" style="flex:${dur}">
         <span class="nle-wave">${bars}</span>
-        <small>🎙️ ${(s.dialogue || []).length} جمل</small>
+        <small>🎙️ ${(s.dialogue || []).length}</small>
       </button>`;
     }).join("");
 
-    const musicTrack = scenes.map((s, i) => {
+    const musicTrack = scenes.map((s) => {
       const dur = estimateSceneSec(s);
-      const pct = Math.max(14, Math.round((dur / totalSec) * 100));
-      return `<div class="nle-clip nle-mus" style="flex:${pct}">
-        <span>🎵 ${esc(s.musicMood || project.musicMood || "drama")}</span>
-        <small>${autoDucking ? "📉 Auto-Duck" : "ثابت"}</small>
+      return `<div class="nle-clip nle-mus" style="flex:${dur}">
+        <span>🎵 ${esc(s.musicMood || project.musicMood || "drama")} ${autoDucking ? "📉" : ""}</span>
       </div>`;
     }).join("");
 
-    const vfxTrack = scenes.map((s, i) => {
+    const vfxTrack = scenes.map((s) => {
       const dur = estimateSceneSec(s);
-      const pct = Math.max(14, Math.round((dur / totalSec) * 100));
-      return `<div class="nle-clip nle-vfx" style="flex:${pct}">
-        <span>✨ ${esc(s.weatherVfx || "none")} · 💡 ${esc(s.dynamicLight || "none")}</span>
+      return `<div class="nle-clip nle-vfx" style="flex:${dur}">
+        <span>✨ ${esc(s.weatherVfx || "none")}</span>
       </div>`;
     }).join("");
 
     return `
       <div class="nle-wrap">
         <div class="nle-ruler">
-          <span>⏱️ المدة التقديرية: <strong>00:${String(totalSec).padStart(2, "0")}</strong></span>
-          <div class="nle-ticks">${ticks.map((tk) => `<span>${tk}</span>`).join("")}</div>
+          <span>🎞️ خط الزمن (٤ تراكات) · المدة: <strong>00:${String(totalSec).padStart(2, "0")}</strong></span>
+          <span>المشهد الحالي: <strong>${selectedIdx + 1} / ${scenes.length}</strong></span>
+        </div>
+        <div class="nle-scrubber-row">
+          <span style="font-size:0.74rem;color:#FDE68A;font-weight:800">⏩ مؤشر التشغيل</span>
+          <input type="range" id="nlePlayheadSl" class="nle-scrubber" min="0" max="100" value="${playheadVal}" aria-label="مؤشر خط الزمن" />
+          <span id="nlePlayheadLbl" style="font-size:0.74rem;color:#94A3B8;font-family:monospace">${playheadVal}%</span>
         </div>
         <div class="nle-row"><div class="nle-lbl">🎬 الفيديو</div><div class="nle-lane">${videoTrack}</div></div>
         <div class="nle-row"><div class="nle-lbl">🎙️ الحوار</div><div class="nle-lane">${dialTrack}</div></div>
@@ -80,9 +74,6 @@
     `;
   }
 
-  /* =========================================================================
-   * INTERACTIVE DRAG-AND-DROP STAGE COMPOSER (Touch & Mouse!)
-   * ========================================================================= */
   function attachStageDrag(canvas, getScene, getActorId, onUpdate) {
     if (!canvas) return;
     let dragging = false;

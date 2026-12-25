@@ -3,7 +3,7 @@
  * Renders & wires:
  *   1. Tab `photostudio`: Photo-to-Cinema Pro + 20 Arabic Fonts + 24 Narrators + Watermark + ZIP Importer
  *   2. Tab `accounts`   : Email Profile + Saved Projects (IndexedDB) + AI Provider Accounts & Daily Quotas Vault
- *   3. Tab `admin`      : Super Admin Dashboard (Mazen822@gmail.com) — Users, Feature Locks, VIP Codes, Announcements
+ *   3. Tab `admin`      : Super Admin Dashboard — Users, Feature Locks, VIP Codes, Announcements
  *   4. Auth Modal       : Email Sign-In / Sign-Up + Dedicated Admin Sign-In Modal
  * ========================================================================= */
 (function () {
@@ -15,6 +15,7 @@
   let ACTIVE_NARR_PREVIEW = "";
   let AUTH_MODE = "login"; // login | register | admin
   let SAVED_PROJECTS_CACHE = [];
+  let LAST_EXPORTED_PHOTO_VIDEO = null;
 
   function esc(s) {
     return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -48,7 +49,7 @@
     const adminBtn = document.getElementById("adminHeaderBtn");
     if (userBtn) {
       if (u) {
-        userBtn.textContent = acc.isCurrentAdmin() ? "👑 مازن" : `👤 ${u.name.slice(0, 10)}`;
+        userBtn.textContent = acc.isCurrentAdmin() ? "👑 الإدارة" : `👤 ${u.name.slice(0, 10)}`;
         userBtn.title = `مسجّل دخول بـ ${u.email}`;
       } else {
         userBtn.textContent = "👤 دخول";
@@ -76,49 +77,45 @@
   }
 
   /* =========================================================================
-   * AUTH & ADMIN MODAL (NO HARDCODED PASSWORD EVER!)
+   * AUTH & ADMIN MODAL (NO PRE-FILLED ADMIN EMAIL & NO PUBLIC PASSWORD SETUP!)
    * ========================================================================= */
   function openAuthModal(mode = "login") {
     AUTH_MODE = mode;
     const modal = document.getElementById("authModal");
     if (!modal) return;
     const acc = window.KEMET_ACCOUNTS;
-    const users = acc?.loadUsers?.() || {};
-    const adminInitialized = !!users[acc?.ADMIN_EMAIL];
     const isAdminTab = AUTH_MODE === "admin";
     const isReg = AUTH_MODE === "register";
 
     modal.innerHTML = `
       <div class="auth-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <strong style="font-size:1.02rem">${isAdminTab ? "👑 دخول المدير العام" : isReg ? "✨ إنشاء حساب جديد بالإيميل" : "🔐 تسجيل الدخول بالإيميل"}</strong>
+          <strong style="font-size:1.02rem">${isAdminTab ? "👑 دخول الإدارة" : isReg ? "✨ إنشاء حساب جديد بالإيميل" : "🔐 تسجيل الدخول بالإيميل"}</strong>
           <button type="button" class="btn btn-outline btn-sm" id="closeAuthModalBtn">✕</button>
         </div>
 
         <div style="display:flex;gap:6px;margin-bottom:12px">
           <button type="button" class="btn btn-sm ${AUTH_MODE === "login" ? "btn-gold" : "btn-outline"} auth-mode-btn" data-m="login" style="flex:1">دخول</button>
           <button type="button" class="btn btn-sm ${AUTH_MODE === "register" ? "btn-gold" : "btn-outline"} auth-mode-btn" data-m="register" style="flex:1">حساب جديد</button>
-          <button type="button" class="btn btn-sm ${AUTH_MODE === "admin" ? "btn-teal" : "btn-outline"} auth-mode-btn" data-m="admin" style="flex:1">👑 المدير</button>
+          <button type="button" class="btn btn-sm ${AUTH_MODE === "admin" ? "btn-teal" : "btn-outline"} auth-mode-btn" data-m="admin" style="flex:1">👑 الإدارة</button>
         </div>
 
         ${isAdminTab ? `<div class="sub-box" style="margin-bottom:10px;font-size:0.8rem;color:#FDE68A">
-          ${adminInitialized
-            ? "👑 أدخل كلمة السر الخاصة بحساب المدير العام لفتح جميع الصلاحيات."
-            : "👑 أول دخول للمدير العام — اختر كلمة سر قوية لحسابك وسيتم قفل صلاحيات الإدارة على إيميلك فورًا!"}
+          👑 أدخل البريد الإلكتروني وكلمة السر المصرّح لهما بصلاحيات إدارة المنصة.
         </div>` : `<div class="muted" style="font-size:0.78rem;margin-bottom:8px">سجّل بإيميلك لحفظ مشاريعك، ووتر مارك قناتك، وحسابات مواقع التوليد والحصص اليومية الخاصة بيك وحدك.</div>`}
 
         ${isReg ? `<label class="field-label">الاسم</label><input class="inp" id="authNameInp" placeholder="اسمك أو اسم قناتك" />` : ""}
 
         <label class="field-label">البريد الإلكتروني (Email)</label>
-        <input class="inp ltr" type="email" id="authEmailInp" value="${isAdminTab ? "Mazen822@gmail.com" : ""}" ${isAdminTab ? "readonly" : ""} placeholder="name@example.com" />
+        <input class="inp ltr" type="email" id="authEmailInp" value="" autocomplete="email" placeholder="name@example.com" />
 
         <label class="field-label">كلمة السر</label>
-        <input class="inp ltr" type="password" id="authPassInp" placeholder="${isAdminTab && !adminInitialized ? "اختر كلمة سر المدير (٤ حروف على الأقل)" : "أدخل كلمة السر"}" />
+        <input class="inp ltr" type="password" id="authPassInp" autocomplete="current-password" placeholder="أدخل كلمة السر" />
 
         <div id="authErrBox" style="color:#FCA5A5;font-size:0.8rem;margin-top:8px;min-height:18px"></div>
 
         <button type="button" class="btn btn-gold" id="authSubmitBtn" style="width:100%;margin-top:6px">
-          ${isAdminTab ? "👑 دخول لوحة المدير العام" : isReg ? "✨ إنشاء الحساب والدخول" : "🔓 تسجيل الدخول"}
+          ${isAdminTab ? "👑 دخول لوحة الإدارة" : isReg ? "✨ إنشاء الحساب والدخول" : "🔓 تسجيل الدخول"}
         </button>
       </div>
     `;
@@ -131,14 +128,20 @@
       const email = document.getElementById("authEmailInp")?.value || "";
       const password = document.getElementById("authPassInp")?.value || "";
       const name = document.getElementById("authNameInp")?.value || "";
-      const res = await acc.registerOrSignIn({ email, password, name, isRegister: AUTH_MODE === "register" });
+      const res = await acc.registerOrSignIn({
+        email,
+        password,
+        name,
+        isRegister: AUTH_MODE === "register",
+        requireAdmin: AUTH_MODE === "admin",
+      });
       if (!res.ok) {
         document.getElementById("authErrBox").textContent = `⚠️ ${res.error}`;
         return;
       }
       modal.classList.add("hidden");
       updateHeaderAuthUi();
-      toast(acc.isCurrentAdmin() ? "👑 أهلاً يا فندم! تم فتح جميع صلاحيات المدير العام!" : `✅ أهلاً يا ${res.user.name}! تم تحميل حسابك ومشاريعك.`);
+      toast(acc.isCurrentAdmin() ? "👑 أهلاً يا فندم! تم فتح جميع صلاحيات الإدارة بنجاح." : `✅ أهلاً يا ${res.user.name}! تم تحميل حسابك ومشاريعك.`);
       if (AUTH_MODE === "admin" && acc.isCurrentAdmin()) {
         window.__kemetSwitchTab?.("admin");
       } else {
@@ -283,7 +286,7 @@
 
             <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px">
               <button type="button" class="btn btn-gold btn-sm" id="psPlayMovieBtn">▶️ تشغيل الفيديو بالصور والصوت</button>
-              <button type="button" class="btn btn-teal btn-sm" id="psExportMovieBtn">🎥 تصدير فيديو (MP4/WebM)</button>
+              <button type="button" class="btn btn-teal btn-sm" id="psExportMovieBtn">🎥 تصدير فيديو حقيقي (WebM/MP4)</button>
               <button type="button" class="btn btn-danger btn-sm" id="psStopMovieBtn">⏹️ إيقاف</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer">
                 ➕ رفع صور من جهازك
@@ -291,12 +294,21 @@
               </label>
             </div>
 
+            ${LAST_EXPORTED_PHOTO_VIDEO ? `
+            <div id="psExportedVideoBox" class="sub-box" style="margin-top:10px;border:1px solid rgba(20,184,166,0.55)">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+                <strong style="font-size:0.82rem;color:#5EEAD4">✅ ملف فيديو مُتحقق جاهز · ${LAST_EXPORTED_PHOTO_VIDEO.sizeKb} KB (${esc(LAST_EXPORTED_PHOTO_VIDEO.ext.toUpperCase())})</strong>
+                <a class="btn btn-gold btn-sm" href="${LAST_EXPORTED_PHOTO_VIDEO.blobUrl}" download="${esc(LAST_EXPORTED_PHOTO_VIDEO.filename)}">⬇️ تحميل (${LAST_EXPORTED_PHOTO_VIDEO.sizeKb} KB)</a>
+              </div>
+              <video id="psExportedVideoEl" controls playsinline style="width:100%;max-height:240px;border-radius:8px;background:#000" src="${LAST_EXPORTED_PHOTO_VIDEO.blobUrl}"></video>
+            </div>` : ""}
+
             <!-- Visual Storyboard Strip -->
             <div style="display:flex;gap:6px;overflow-x:auto;padding:8px 2px 4px;margin-top:8px;border-top:1px solid var(--border)">
               ${proj.slides.map((sl, i) => `
                 <button type="button" class="ps-slide-chip ${i === SELECTED_SLIDE_IDX ? "active" : ""}" data-idx="${i}">
                   <img src="${esc(sl.img)}" alt="صورة ${i + 1}" />
-                  <span>${i + 1}. ${esc((sl.headline || "مشهد").slice(0, 12))}</span>
+                  <span>${i + 1}. ${esc((sl.headline || "مشهد").slice(0, 44))}</span>
                 </button>
               `).join("")}
             </div>
@@ -394,6 +406,13 @@
           ${PHOTO_SUBTAB === "narrator" ? `
           <section class="card card-teal">
             <span class="badge badge-teal">🎙️ ٢٤ راوي مصري + وضع الحوار المزدوج + ٧ أجواء طبيعية مستمرة!</span>
+            ${(() => {
+              const vs = window.KEMET_AUDIO?.getVoiceEngineStatus?.();
+              if (!vs) return "";
+              return `<div id="psVoiceEngineStatus" class="sub-box" style="margin-top:8px;font-size:0.78rem;border-color:${vs.hasArabic ? "rgba(20,184,166,0.5)" : "rgba(245,158,11,0.55)"}">
+                <strong>🔊 حالة محرك النطق العربي:</strong> <span style="color:${vs.hasArabic ? "#5EEAD4" : "#FDE68A"}">${esc(vs.label)}</span>
+              </div>`;
+            })()}
             <label class="field-label">١) الراوي الأساسي</label>
             <div style="display:flex;gap:6px">
               <select class="sel" id="psNarrSel" style="flex:1">
@@ -622,19 +641,21 @@
         <div class="grid-2">
           ${quotas.map((q) => {
             const val = acc.getProviderValue(q.id);
+            const isLocal = q.type === "local";
             return `
-            <div class="sub-box">
+            <div class="sub-box" data-quota-id="${esc(q.id)}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
                 <strong style="font-size:0.86rem">${esc(q.name)}</strong>
-                <span class="badge ${q.configured ? "badge-teal" : "badge-gold"}">${q.configured ? "✅ مربوط" : "⚪ غير مضاف"}</span>
+                <span class="badge ${q.configured ? "badge-teal" : "badge-gold"}">${isLocal ? "✅ شغّال محليًا" : q.configured ? "✅ مربوط" : "⚪ غير مضاف"}</span>
               </div>
               <div class="muted" style="font-size:0.74rem;margin-bottom:6px">${esc(q.freeNote)}</div>
+              ${isLocal ? "" : `
               <div style="display:flex;gap:5px">
                 <input class="inp ltr prov-inp" data-pid="${q.id}" type="${q.type === "key" ? "password" : "text"}" value="${esc(val)}" placeholder="${esc(q.placeholder)}" style="flex:1;padding:6px 8px;font-size:0.78rem" />
                 <button type="button" class="btn btn-gold btn-sm save-prov-btn" data-pid="${q.id}">حفظ</button>
-              </div>
+              </div>`}
               <div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-top:6px;color:#94A3B8">
-                <span>مستهلك اليوم: <strong style="color:#FDE68A">${q.used}</strong></span>
+                <span>مستهلك اليوم: <strong style="color:#FDE68A" data-quota-used="${esc(q.id)}">${q.used}</strong></span>
                 <span>المتبقي: <strong style="color:#5EEAD4">${q.remaining}</strong> ${esc(q.unit)}</span>
               </div>
               <div class="prog-bar" style="height:6px;margin-top:4px"><div class="prog-fill" style="width:${q.pct}%"></div></div>
@@ -669,7 +690,7 @@
   }
 
   /* =========================================================================
-   * TAB: 👑 لوحة تحكم المدير العام (Mazen822@gmail.com ONLY — FULL POWERS!)
+   * TAB: 👑 لوحة تحكم الإدارة (AUTHORIZED ADMIN ONLY — NEVER EXPOSE EMAIL!)
    * ========================================================================= */
   function renderAdminTab() {
     const acc = window.KEMET_ACCOUNTS;
@@ -677,9 +698,9 @@
       return `
         <section class="card card-gold" style="text-align:center;padding:28px">
           <div style="font-size:2.4rem">👑</div>
-          <h2>دخول المدير العام</h2>
-          <p class="muted">هذه اللوحة محمية ومخصصة لحساب المدير العام فقط (<code>Mazen822@gmail.com</code>).</p>
-          <button type="button" class="btn btn-gold" id="promptAdminLoginBtn">🔓 تسجيل دخول المدير العام الآن</button>
+          <h2>دخول الإدارة</h2>
+          <p class="muted">هذه اللوحة محمية ومخصصة لحساب الإدارة المصرّح به فقط.</p>
+          <button type="button" class="btn btn-gold" id="promptAdminLoginBtn">🔓 تسجيل دخول الإدارة</button>
         </section>
       `;
     }
@@ -699,8 +720,8 @@
       <section class="card card-gold">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <div>
-            <span class="badge badge-gold">👑 SUPER ADMIN · Mazen822@gmail.com · FULL ACCESS</span>
-            <h2 style="margin:5px 0 0">لوحة تحكم المدير العام — كميت سينما AI v5.0</h2>
+            <span class="badge badge-gold">👑 SUPER ADMIN · FULL ACCESS</span>
+            <h2 style="margin:5px 0 0">لوحة تحكم المدير العام — كميت سينما AI v5.6</h2>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-teal btn-sm" id="admExportDbBtn">💾 نسخة احتياطية كاملة (JSON)</button>
@@ -846,7 +867,24 @@
     const playBtn = document.getElementById("psPlayMovieBtn");
     if (playBtn && canvas) playBtn.onclick = () => ps.playPhotoMovie({ canvas, proj, recordVideo: false, onStatus: setSt, onProgress: setPr });
     const expBtn = document.getElementById("psExportMovieBtn");
-    if (expBtn && canvas) expBtn.onclick = () => ps.playPhotoMovie({ canvas, proj, recordVideo: true, onStatus: setSt, onProgress: setPr });
+    if (expBtn && canvas) {
+      expBtn.onclick = async () => {
+        expBtn.disabled = true;
+        try {
+          const res = await ps.playPhotoMovie({ canvas, proj, recordVideo: true, onStatus: setSt, onProgress: setPr });
+          if (res && res.exported && res.blobUrl && res.sizeKb > 0) {
+            LAST_EXPORTED_PHOTO_VIDEO = res;
+            toast(`✅ تم تصدير ملف فيديو حقيقي (${res.filename} · ${res.sizeKb} KB)!`);
+            window.__kemetRender?.();
+          } else {
+            LAST_EXPORTED_PHOTO_VIDEO = null;
+            toast("⚠️ تعذر إنتاج ملف فيديو صالح في هذا المتصفح — جرّب Chrome أو أعد المحاولة.");
+          }
+        } finally {
+          expBtn.disabled = false;
+        }
+      };
+    }
     const stopBtn = document.getElementById("psStopMovieBtn");
     if (stopBtn) stopBtn.onclick = () => { ps.stopPhotoPlayback(); setSt("⏹️ تم الإيقاف."); refreshCanvas(); };
 
@@ -1113,7 +1151,22 @@
       };
     }
     const wmText = document.getElementById("wmTextInp");
-    if (wmText) wmText.onchange = () => { acc.saveWatermark({ text: wmText.value }); refreshCanvas(); };
+    if (wmText) {
+      const applyWmText = () => {
+        const cur = acc.getWatermark();
+        const nextMode = cur.src ? cur.mode : "text";
+        acc.saveWatermark({ text: wmText.value, mode: nextMode, enabled: true });
+        if (wmMode && wmMode.value !== nextMode) wmMode.value = nextMode;
+        if (wmTog) {
+          wmTog.classList.remove("btn-outline");
+          wmTog.classList.add("btn-gold");
+          wmTog.textContent = "✅ الووتر مارك مفعّل";
+        }
+        refreshCanvas();
+      };
+      wmText.oninput = applyWmText;
+      wmText.onchange = applyWmText;
+    }
     const wmPos = document.getElementById("wmPosSel");
     if (wmPos) wmPos.onchange = () => { acc.saveWatermark({ pos: wmPos.value }); refreshCanvas(); };
     const wmOp = document.getElementById("wmOpSl");

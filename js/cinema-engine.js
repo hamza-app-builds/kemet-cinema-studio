@@ -381,6 +381,13 @@
             }
           } catch (_) {}
         }
+        const sizeKb = Math.round(finalBlob.size / 1024);
+        if (finalBlob.size < 2048) {
+          onStatus?.("⚠️ تعذر إنتاج ملف فيديو صالح في هذا المتصفح (حجم 0 KB) — جرّب Chrome أو شغّل المشهد.");
+          resolve({ exported: false, sizeKb: 0 });
+          return;
+        }
+        window.KEMET_ACCOUNTS?.recordQuotaUse?.("local_studio", 1);
         const filename = `${baseName}.${finalExt}`;
         const url = URL.createObjectURL(finalBlob);
         if (autoDownload) {
@@ -388,11 +395,11 @@
           a.href = url;
           a.download = filename;
           a.click();
-          onStatus?.(`✅ تم تصدير وحفظ الفيديو (${filename}) بنجاح على جهازك!`);
+          onStatus?.(`✅ تم تصدير ملف فيديو حقيقي (${filename} · ${sizeKb} KB)!`);
         } else {
-          onStatus?.(`✅ جاهز للعرض في مشغل الفيديو الداخلي (${finalExt.toUpperCase()})!`);
+          onStatus?.(`✅ جاهز للعرض في مشغل الفيديو الداخلي (${finalExt.toUpperCase()} · ${sizeKb} KB)!`);
         }
-        resolve({ exported: true, blobUrl: url, ext: finalExt, sizeKb: Math.round(finalBlob.size / 1024) });
+        resolve({ exported: true, blobUrl: url, ext: finalExt, sizeKb });
       };
       recorder.stop();
     });
