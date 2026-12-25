@@ -2,7 +2,7 @@
  * ☁️ KEMET Cinema AI v5.0 — Free Cloudflare Worker Engine Proxy
  * Deploy FREE on Cloudflare Workers (100,000 req/day + 10,000 AI neurons/day!)
  * Secrets (set via `wrangler secret put` — NEVER in public code!):
- *   GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, HF_TOKEN
+ *   GEMINI_API_KEY, GROQ_API_KEY
  * Endpoints:
  *   GET  /api/quota       -> Daily free quota counters & configured providers
  *   POST /api/plan        -> 1-Prompt -> Structured JSON (Gemini -> Groq -> OpenRouter -> Workers AI)
@@ -90,7 +90,6 @@ export default {
           workers_ai: { configured: !!env.AI, note: "Cloudflare account limits and billing settings apply" },
           gemini: { configured: !!env.GEMINI_API_KEY, note: "Use only while the account remains on a verified free tier" },
           groq: { configured: !!env.GROQ_API_KEY, note: "Use only while the account remains on a verified free tier" },
-          hf_video: { configured: !!env.HF_TOKEN, note: "Disabled unless the configured Hugging Face account is confirmed free" },
         },
       });
     }
@@ -193,31 +192,16 @@ export default {
     // 4) POST /api/video — Auto-switching video sources with face lock
     // Free-only order: Hugging Face inference; otherwise return a clear unavailable response.
     // Face consistency: reference image + character DNA + fixed seed ride every request.
+    // Video generation is disabled until a provider with a verifiably free,
+    // non-billable inference path is selected and isolated. A token alone is
+    // not proof that a hosted inference API cannot incur charges.
     if (url.pathname === "/api/video" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const faceLock = body.characterDna ? ` Keep the exact same face, hair and wardrobe as the reference character: ${body.characterDna}. No face morphing.` : "";
-      body.prompt = String(body.prompt || "Cinematic slow camera dolly-in, dramatic Egyptian film lighting") + faceLock;
-      const providers = [
-        { name: "HF Wan 2.2", model: "Wan-AI/Wan2.2-T2V-A14B", free: true },
-        { name: "HF LTX-Video", model: "Lightricks/LTX-Video", free: true },
-      ];
-      if (!env.HF_TOKEN) return json({ ok: false, error: "No free video provider configured; no paid fallback is permitted.", providers: providers.map(p=>p.name), fallback: "cinematic_stills" }, 503);
-      const model = body.model || providers[0].model;
-      try {
-        const r = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${env.HF_TOKEN}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ inputs: body.prompt || "Cinematic slow camera dolly-in, dramatic Egyptian film lighting" }),
-        });
-        if (!r.ok) return json({ ok: false, status: r.status, error: "Daily ZeroGPU quota busy or model warming up — retry via queue." }, 503);
-        const ab = await r.arrayBuffer();
-        let bin = "";
-        const bytes = new Uint8Array(ab);
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        return json({ ok: true, provider: `HF ${model}`, video: `data:video/mp4;base64,${btoa(bin)}` });
-      } catch (err) {
-        return json({ ok: false, error: String(err) }, 500);
-      }
+      return json({
+        ok: false,
+        code: "FREE_PROVIDER_NOT_VERIFIED",
+        error: "Video generation is paused to prevent unexpected charges. Use the local cinematic-stills workflow meanwhile.",
+        fallback: "cinematic_stills"
+      }, 503);
     }
 
     // 4b) GET /api/voices — Egyptian Voice Vault catalogue
