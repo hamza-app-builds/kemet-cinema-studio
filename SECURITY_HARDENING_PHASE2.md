@@ -105,3 +105,11 @@ Client changes:
 - Image generation stays paused until a free-only image route is implemented and tested. This avoids substituting a billable service.
 
 Important limitation: browser-side daily counters are convenience indicators, not security controls. The provider's own Free-tier enforcement is authoritative. Users must not enter API keys belonging to paid/billing-enabled accounts. A server-authenticated quota ledger is still required before shared server-side keys can safely be used.
+
+## Image provider audit correction — 2026-12-25
+
+A deeper review found that Pollinations documentation is not consistent enough to justify enabling its legacy anonymous image URL: the Quick Start still shows a no-key Classic route, while the maintained API skill identifies that host as legacy/retired and directs integrations to the supported `gen.pollinations.ai` API. The supported API requires a secret key, and even its `free=true` models require a positive eligible Quest or paid balance. Its shared free-model allowance is 20 requests/minute and 2,000 per rolling 24 hours. Accordingly, neither Pollinations endpoint is enabled in the Worker; the legacy host must not be treated as a guaranteed free production quota.
+
+Cloudflare Workers AI has a documented 10,000 Neurons/day free allocation, but usage above that allocation is billed on Workers Paid, and some models require a paid billing method. The actual account plan is not verifiable from repository code. Keep `POST /api/image` paused until the account plan, model eligibility, and server-side quota controls are verified.
+
+Added `worker/IMAGE_PROVIDER_DECISION.md` and `tests/image-provider-safety.test.cjs` to record this decision and prevent accidental reintroduction of the retired host or unverified paid fallback. These tests are source-level checks, not live provider integration tests.
