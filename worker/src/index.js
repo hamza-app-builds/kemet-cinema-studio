@@ -381,16 +381,15 @@ export default {
     }
 
     // 6) POST /api/proxy-fetch — CORS-safe Remote ZIP / Watermark Image Fetcher
+    // Arbitrary URL proxying is disabled: HTTPS alone does not prevent SSRF
+    // (private IPs, metadata endpoints, redirects, and DNS rebinding).
+    // Re-enable only with a strict hostname allowlist and redirect/IP validation.
     if (url.pathname === "/api/proxy-fetch" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const target = String(body.url || "").trim();
-      if (!/^https:\/\//i.test(target)) return json({ ok: false, error: "Only https:// URLs allowed" }, 400);
-      const r = await fetch(target);
-      if (!r.ok) return json({ ok: false, error: `Upstream HTTP ${r.status}` }, 502);
-      return new Response(r.body, {
-        status: 200,
-        headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream", ...CORS },
-      });
+      return json({
+        ok: false,
+        error: "Remote URL fetching is temporarily disabled until a strict destination allowlist is implemented.",
+        code: "URL_FETCH_DISABLED"
+      }, 503);
     }
 
     return json({ ok: true, service: "KEMET Cinema AI Free Worker v5.6", endpoints: ["/api/quota", "/api/plan", "/api/image", "/api/tts", "/api/video", "/api/proxy-fetch"] });
