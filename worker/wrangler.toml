@@ -4,3 +4,9 @@ compatibility_date = "2026-12-01"
 
 [ai]
 binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kemet-cinema-db"
+database_id = "ed75ade8-af36-4920-86a0-02dc54efab7c"
+migrations_dir = "migrations"
