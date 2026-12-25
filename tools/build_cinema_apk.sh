@@ -43,8 +43,8 @@ cat > "$WORK/AndroidManifest.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hamza.kemet.cinema"
-    android:versionCode="4"
-    android:versionName="3.0.0">
+    android:versionCode="5"
+    android:versionName="4.0.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
 
@@ -180,7 +180,8 @@ public class MainActivity extends Activity {
                 if (url.startsWith("data:image/png")) {
                     new NativeBridge().saveBase64(url, "kemet-poster.png");
                 } else if (url.startsWith("blob:")) {
-                    String fname = mime.contains("video") ? "kemet-episode.webm" : "kemet-project.json";
+                    String m = mime != null ? mime.toLowerCase() : "";
+                    String fname = m.contains("mp4") ? "kemet-episode.mp4" : (m.contains("video") ? "kemet-episode.webm" : "kemet-project.json");
                     String js = "fetch('" + url + "').then(r=>r.blob()).then(b=>{const fr=new FileReader();fr.onload=()=>{KemetNative.saveBase64(fr.result, '" + fname + "');};fr.readAsDataURL(b);});";
                     webView.evaluateJavascript(js, null);
                 } else if (url.startsWith("http://") || url.startsWith("https://")) {

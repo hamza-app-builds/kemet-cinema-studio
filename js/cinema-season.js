@@ -150,57 +150,128 @@
     c.width = 512; c.height = 512;
     const ctx = c.getContext("2d");
     const palettes = [
-      ["#1E293B", "#B45309", "#FDE68A"],
-      ["#0F172A", "#0F766E", "#99F6E4"],
-      ["#31102F", "#9D174D", "#FBCFE8"],
-      ["#1E1B4B", "#4338CA", "#C7D2FE"],
+      ["#0F172A", "#92400E", "#F59E0B"],
+      ["#091821", "#0F766E", "#2DD4BF"],
+      ["#1E102B", "#831843", "#F472B6"],
+      ["#111827", "#3730A3", "#818CF8"],
     ];
-    const [bg1, bg2, acc] = palettes[idx % palettes.length];
-    const g = ctx.createRadialGradient(256, 180, 30, 256, 256, 360);
-    g.addColorStop(0, bg2); g.addColorStop(1, bg1);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+    const [bg1, bg2, rim] = palettes[idx % palettes.length];
+    const bg = ctx.createRadialGradient(256, 175, 20, 256, 256, 360);
+    bg.addColorStop(0, bg2); bg.addColorStop(0.65, bg1); bg.addColorStop(1, "#040711");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 512);
 
-    // Cinema rim glow
-    ctx.strokeStyle = acc; ctx.lineWidth = 5;
-    ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(256, 200, 145, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 1;
+    // Soft Cinema Bokeh Lights in Background
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = `rgba(253, 230, 138, ${0.06 + (i % 3) * 0.04})`;
+      ctx.beginPath();
+      ctx.arc(60 + ((i * 79 + idx * 41) % 400), 60 + ((i * 53) % 240), 18 + (i % 4) * 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Stylized realistic silhouette bust
-    ctx.fillStyle = "#0F172A";
-    ctx.beginPath(); ctx.ellipse(256, 470, 185, 165, 0, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#D97706";
-    ctx.beginPath(); ctx.ellipse(256, 465, 95, 70, 0, Math.PI, Math.PI * 2); ctx.fill();
+    // Cinema Rim-Light Halo behind head & shoulders
+    const halo = ctx.createRadialGradient(256, 210, 60, 256, 210, 180);
+    halo.addColorStop(0, `${rim}55`); halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo; ctx.fillRect(0, 0, 512, 512);
 
-    // Head + Skin tone
-    ctx.fillStyle = ch.gender === "female" ? "#F1C27D" : "#E0AC69";
-    ctx.beginPath(); ctx.ellipse(256, 215, 78, 95, 0, 0, Math.PI * 2); ctx.fill();
+    const isFemale = ch.gender === "female";
+    const isSaidi = /صعيد/i.test(`${ch.dialect || ""} ${ch.defaultOutfit || ""}`);
+    const skin = isFemale ? "#E8B98A" : "#D69E6B";
+    const skinShadow = isFemale ? "#C68B59" : "#A96F41";
 
-    // Hair / Turban / Hijab
-    ctx.fillStyle = ch.dialect?.includes("صعيد") && ch.gender === "male" ? "#F8FAFC" : "#111827";
-    if (ch.gender === "female") {
-      ctx.beginPath(); ctx.ellipse(256, 205, 96, 112, 0, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
+    // Shoulders & Wardrobe Jacket/Galabeya
+    const coatGrad = ctx.createLinearGradient(120, 310, 390, 512);
+    coatGrad.addColorStop(0, isSaidi ? "#1F2937" : "#1E293B");
+    coatGrad.addColorStop(1, "#090D16");
+    ctx.fillStyle = coatGrad;
+    ctx.beginPath();
+    ctx.moveTo(64, 512);
+    ctx.quadraticCurveTo(96, 350, 256, 336);
+    ctx.quadraticCurveTo(416, 350, 448, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Scarf / Collar / Suit Lapel Accent
+    ctx.fillStyle = isSaidi ? "#B45309" : isFemale ? "#9D174D" : "#0F766E";
+    ctx.beginPath();
+    ctx.moveTo(205, 342); ctx.lineTo(256, 445); ctx.lineTo(307, 342);
+    ctx.closePath(); ctx.fill();
+
+    // Neck with soft shadow
+    ctx.fillStyle = skinShadow;
+    ctx.fillRect(228, 282, 56, 68);
+
+    // Back Hair / Hijab Drape (Drawn BEHIND face so it never covers the face!)
+    if (isFemale) {
+      ctx.fillStyle = isSaidi ? "#111827" : "#1F1426";
+      ctx.beginPath();
+      ctx.ellipse(256, 224, 102, 122, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(156, 240); ctx.quadraticCurveTo(150, 370, 210, 405);
+      ctx.lineTo(302, 405); ctx.quadraticCurveTo(362, 370, 356, 240);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // Face with 3D directional lighting gradient
+    const faceG = ctx.createLinearGradient(185, 140, 330, 290);
+    faceG.addColorStop(0, skin);
+    faceG.addColorStop(1, skinShadow);
+    ctx.fillStyle = faceG;
+    ctx.beginPath();
+    ctx.ellipse(256, 212, 72, 92, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top Hair or Upper Egyptian Turban (Male)
+    if (!isFemale) {
+      if (isSaidi) {
+        ctx.fillStyle = "#F1F5F9";
+        ctx.beginPath(); ctx.ellipse(256, 126, 86, 42, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(256, 134, 72, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      } else {
+        ctx.fillStyle = "#111827";
+        ctx.beginPath(); ctx.ellipse(256, 142, 74, 42, 0, Math.PI, Math.PI * 2); ctx.fill();
+      }
     } else {
-      ctx.beginPath(); ctx.ellipse(256, 140, 82, 46, 0, Math.PI, Math.PI * 2); ctx.fill();
+      // Soft Hijab/Hair Frame Arc on forehead
+      ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(256, 200, 76, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
     }
 
-    // Eyes & Eyebrows
-    ctx.fillStyle = "#1E293B";
-    ctx.beginPath(); ctx.arc(226, 210, 7, 0, Math.PI * 2); ctx.arc(286, 210, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(210, 192, 30, 5); ctx.fillRect(272, 192, 30, 5);
+    // Expressive Eyes + Catchlights
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath(); ctx.ellipse(228, 206, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(284, 206, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#1E1B18";
+    ctx.beginPath(); ctx.arc(228, 206, 5.5, 0, Math.PI * 2); ctx.arc(284, 206, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath(); ctx.arc(230, 204, 1.8, 0, Math.PI * 2); ctx.arc(286, 204, 1.8, 0, Math.PI * 2); ctx.fill();
 
-    // Mustache/Beard for male
-    if (ch.gender === "male") {
-      ctx.fillStyle = "#1F2937";
-      ctx.beginPath(); ctx.ellipse(256, 260, 32, 9, 0, 0, Math.PI * 2); ctx.fill();
+    // Eyebrows
+    ctx.strokeStyle = "#1F1712"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(212, 189); ctx.quadraticCurveTo(228, 183, 243, 190); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(269, 190); ctx.quadraticCurveTo(284, 183, 300, 189); ctx.stroke();
+
+    // Subtle Nose & Mouth
+    ctx.strokeStyle = skinShadow; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(256, 208); ctx.lineTo(252, 236); ctx.lineTo(260, 238); ctx.stroke();
+    ctx.strokeStyle = isFemale ? "#9F1239" : "#7C2D12"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(238, 260); ctx.quadraticCurveTo(256, 267, 274, 260); ctx.stroke();
+
+    // Mustache/Beard Trim for Male
+    if (!isFemale) {
+      ctx.fillStyle = "rgba(17, 24, 39, 0.85)";
+      ctx.beginPath(); ctx.ellipse(256, 250, 24, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(17, 24, 39, 0.55)"; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(256, 230, 62, 0.35, Math.PI - 0.35); ctx.stroke();
     }
 
-    // Bottom cinematic title plate
-    ctx.fillStyle = "rgba(2,6,23,0.78)"; ctx.fillRect(0, 420, 512, 92);
-    ctx.textAlign = "center"; ctx.fillStyle = "#FDE68A";
-    ctx.font = "900 28px Cairo, sans-serif"; ctx.fillText(ch.name || "بطل كميت", 256, 462);
-    ctx.fillStyle = "#CBD5E1"; ctx.font = "700 18px Cairo, sans-serif";
-    ctx.fillText(`${ch.role || ""} · ${ch.voiceId || ""}`, 256, 492);
-    return c.toDataURL("image/jpeg", 0.86);
+    // Subtle cinematic vignette (NO baked text so canvas subtitles stay crystal clean!)
+    const vig = ctx.createRadialGradient(256, 256, 150, 256, 256, 350);
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(1, "rgba(2,6,23,0.68)");
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, 512, 512);
+    return c.toDataURL("image/jpeg", 0.88);
   }
 
   function makeOfflineLocation(loc, idx = 0) {
@@ -210,42 +281,54 @@
     const isNight = /ليل|ظلام|مطر|رعب|بوليس/i.test(`${loc.nameAr} ${loc.timeAr}`);
     const g = ctx.createLinearGradient(0, 0, 0, 512);
     if (isNight) {
-      g.addColorStop(0, "#020617"); g.addColorStop(0.55, "#1E293B"); g.addColorStop(1, "#0F172A");
+      g.addColorStop(0, "#020617"); g.addColorStop(0.5, "#1E293B"); g.addColorStop(1, "#0B1120");
     } else {
-      g.addColorStop(0, "#7C2D12"); g.addColorStop(0.55, "#D97706"); g.addColorStop(1, "#1C1917");
+      g.addColorStop(0, "#431407"); g.addColorStop(0.45, "#C2410C"); g.addColorStop(0.75, "#F59E0B"); g.addColorStop(1, "#1C1917");
     }
     ctx.fillStyle = g; ctx.fillRect(0, 0, 896, 512);
 
-    // Sun / Moon glow
-    ctx.fillStyle = isNight ? "rgba(186,230,253,0.85)" : "rgba(254,240,138,0.88)";
-    ctx.beginPath(); ctx.arc(isNight ? 720 : 448, isNight ? 110 : 210, isNight ? 42 : 76, 0, Math.PI * 2); ctx.fill();
+    // Atmospheric Sun/Moon + Volumetric Light Rays
+    const lx = isNight ? 700 : 448;
+    const ly = isNight ? 115 : 225;
+    const glow = ctx.createRadialGradient(lx, ly, 14, lx, ly, 240);
+    glow.addColorStop(0, isNight ? "rgba(186,230,253,0.9)" : "rgba(254,243,199,0.95)");
+    glow.addColorStop(0.3, isNight ? "rgba(56,189,248,0.22)" : "rgba(245,158,11,0.35)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, 896, 512);
 
-    // Egyptian Skyline Silhouettes (Minarets, Arches, Palms, Pyramids)
-    ctx.fillStyle = "#090D16";
-    ctx.fillRect(0, 340, 896, 172);
-    for (let x = 30; x < 860; x += 110) {
-      const bh = 90 + ((x * 37 + idx * 53) % 130);
-      ctx.fillRect(x, 340 - bh, 82, bh);
-      // Warm lit windows
-      ctx.fillStyle = "rgba(251, 191, 36, 0.7)";
-      for (let wy = 340 - bh + 18; wy < 320; wy += 28) {
+    // Distant Desert Hills / Nile Horizon
+    ctx.fillStyle = isNight ? "#0F172A" : "#291810";
+    ctx.beginPath();
+    ctx.moveTo(0, 360);
+    ctx.quadraticCurveTo(220, 290, 460, 345);
+    ctx.quadraticCurveTo(700, 285, 896, 355);
+    ctx.lineTo(896, 512); ctx.lineTo(0, 512); ctx.closePath(); ctx.fill();
+
+    // Iconic Egyptian Architectural Skyline (Minarets, Domes, Arches, Warm Windows)
+    ctx.fillStyle = "#070B14";
+    ctx.fillRect(0, 355, 896, 157);
+    for (let x = 24; x < 860; x += 108) {
+      const bh = 85 + ((x * 37 + idx * 53) % 135);
+      ctx.fillRect(x, 355 - bh, 84, bh);
+      ctx.fillStyle = isNight ? "rgba(251, 191, 36, 0.78)" : "rgba(254, 240, 138, 0.55)";
+      for (let wy = 355 - bh + 18; wy < 335; wy += 28) {
         ctx.fillRect(x + 16, wy, 14, 14);
-        ctx.fillRect(x + 48, wy, 14, 14);
+        ctx.fillRect(x + 50, wy, 14, 14);
       }
-      ctx.fillStyle = "#090D16";
+      ctx.fillStyle = "#070B14";
     }
-    // Islamic dome & minaret silhouette
-    ctx.beginPath(); ctx.arc(448, 250, 62, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillRect(340, 130, 18, 210);
-    ctx.fillRect(540, 150, 16, 190);
+    ctx.beginPath(); ctx.arc(448, 265, 62, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(342, 138, 16, 220);
+    ctx.fillRect(540, 158, 14, 200);
 
-    ctx.fillStyle = "rgba(2,6,23,0.72)"; ctx.fillRect(24, 24, 460, 64);
-    ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 2; ctx.strokeRect(24, 24, 460, 64);
-    ctx.textAlign = "right"; ctx.fillStyle = "#FDE68A"; ctx.font = "900 22px Cairo, sans-serif";
-    ctx.fillText(`📍 ${loc.nameAr}`, 468, 55);
-    ctx.fillStyle = "#94A3B8"; ctx.font = "700 15px Cairo, sans-serif";
-    ctx.fillText(`${loc.timeAr || ""} · ${loc.moodAr || ""}`, 468, 78);
-    return c.toDataURL("image/jpeg", 0.85);
+    // Shimmering Water / Wet Pavement Reflections at Bottom
+    ctx.fillStyle = isNight ? "rgba(56, 189, 248, 0.14)" : "rgba(251, 191, 36, 0.22)";
+    for (let i = 0; i < 16; i++) {
+      ctx.fillRect(140 + ((i * 63) % 620), 382 + i * 7, 45 + (i % 4) * 35, 3);
+    }
+
+    // Pure Cinematic Scenery (NO baked text overlays so watermark & actor inset NEVER collide!)
+    return c.toDataURL("image/jpeg", 0.88);
   }
 
   window.KEMET_SEASON = {

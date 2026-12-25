@@ -292,19 +292,22 @@
       } catch (_) {}
     }
 
-    // 2. Cloudflare Pages Neural Egyptian TTS (/api/tts)
-    try {
-      const qs = new URLSearchParams({ text: clean.slice(0, 460), lang: vp.tts || "ar-eg-m", rate: "1.0" });
-      const res = await fetch(`/api/tts?${qs.toString()}`);
-      if (res.ok) {
-        const ab = await res.arrayBuffer();
-        if (ab.byteLength > 400) {
-          const decoded = await ac.decodeAudioData(ab);
-          const out = await playBufferThroughDSP(decoded);
-          return finishSpeech(out.durationMs);
+    // 2. Cloudflare Pages Neural Egyptian TTS (/api/tts) — only when hosted on Pages/Worker backend!
+    const isStaticHost = location.protocol === "file:" || /\.github\.io$/i.test(location.hostname) || /^(127\.0\.0\.1|localhost)$/i.test(location.hostname);
+    if (!isStaticHost) {
+      try {
+        const qs = new URLSearchParams({ text: clean.slice(0, 460), lang: vp.tts || "ar-eg-m", rate: "1.0" });
+        const res = await fetch(`/api/tts?${qs.toString()}`);
+        if (res.ok) {
+          const ab = await res.arrayBuffer();
+          if (ab.byteLength > 400) {
+            const decoded = await ac.decodeAudioData(ab);
+            const out = await playBufferThroughDSP(decoded);
+            return finishSpeech(out.durationMs);
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     // 3. Offline Egyptian SpeechSynthesis Fallback + Lip-Sync Envelope
     const estMs = Math.max(1500, Math.min(7200, Math.round((clean.length * 75) / (MIX.speed || 1.0))));

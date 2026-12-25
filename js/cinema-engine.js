@@ -298,7 +298,8 @@
     ctx.direction = "rtl";
     ctx.fillStyle = "#FBBF24";
     ctx.font = `900 ${Math.round(h * 0.034)}px Cairo, sans-serif`;
-    const meta = `${speakerName || "الممثل"}${emotion ? ` (${emotion})` : ""}${outfitBadge ? ` · 👗 ${outfitBadge.slice(0, 26)}` : ""}`;
+    const cleanOutfit = outfitBadge ? String(outfitBadge).replace(/\([^)]*$/, "").trim().slice(0, 28) : "";
+    const meta = `${speakerName || "الممثل"}${emotion ? ` (${emotion})` : ""}${cleanOutfit ? ` · 👗 ${cleanOutfit}` : ""}`;
     ctx.fillText(meta, w * 0.925, barY + Math.round(h * 0.055));
 
     ctx.fillStyle = "#FFFFFF";
@@ -311,28 +312,20 @@
   }
 
   function drawLetterbox(ctx, w, h, sceneTitle, badgeRight, channelName = "") {
-    const lh = Math.round(h * 0.055);
+    const lh = Math.round(h * 0.058);
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, lh);
     ctx.fillRect(0, h - lh, w, lh);
-    ctx.font = `700 ${Math.round(h * 0.024)}px Cairo, sans-serif`;
+    ctx.font = `800 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
     if (sceneTitle) {
-      ctx.fillStyle = "rgba(253, 230, 138, 0.88)";
+      ctx.fillStyle = "rgba(253, 230, 138, 0.92)";
       ctx.textAlign = "right";
-      ctx.fillText(`🎬 ${channelName || "كميت سينما AI"} · ${sceneTitle.slice(0, 52)}`, w - 16, lh - 8);
+      ctx.fillText(`🎬 ${channelName || "كميت دراما HD"} · ${sceneTitle.slice(0, 48)}`, w - 16, lh - 9);
     }
     if (badgeRight) {
       ctx.fillStyle = "rgba(148, 163, 184, 0.9)";
       ctx.textAlign = "left";
-      ctx.fillText(badgeRight, 16, lh - 8);
-    }
-    if (channelName) {
-      ctx.save();
-      ctx.fillStyle = "rgba(245, 158, 11, 0.78)";
-      ctx.font = `900 ${Math.round(h * 0.025)}px Cairo, sans-serif`;
-      ctx.textAlign = "left";
-      ctx.fillText(`📺 ${channelName}`, 18, lh + Math.round(h * 0.045));
-      ctx.restore();
+      ctx.fillText(badgeRight, 16, lh - 9);
     }
   }
 
