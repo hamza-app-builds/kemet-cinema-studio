@@ -358,12 +358,13 @@
             </div>
 
             <div class="sub-box" style="margin-bottom:10px">
-              <label class="field-label" style="margin-top:0">🪄 الصق موضوع أو قصة كاملة والذكاء الصناعي يوزعها تلقائيًا على صورك!</label>
-              <textarea class="txt" id="psAutoScriptInp" rows="2" placeholder="اكتب أو الصق النص الكامل هنا (جملة في كل سطر) وهيتوزع على الصور تلقائيًا مع الإحساس والمؤثرات..."></textarea>
+              <label class="field-label" style="margin-top:0">🎬 حط البرومبت واضغط زر واحد: فيديو كامل بأصوات مصرية ومؤثرات ومونتاج وإخراج سينمائي بدون تدخل منك!</label>
+              <textarea class="txt" id="psAutoScriptInp" rows="3" placeholder="اكتب فكرة أو برومبت إنتاج كامل: الشخصيات واللوكيشن والحوار والمؤثرات والإخراج... والموقع يقسمه مشاهد ويولد الصور والأصوات المصرية والموسيقى ويصدر الفيديو جاهز."></textarea>
               <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-teal btn-sm" id="psAutoSplitBtn" style="flex:1">🪄 وزّع النص على الصور تلقائيًا</button>
-                <button type="button" class="btn btn-outline btn-sm" id="psAiSplitBtn">🤖 تقسيم بالـ AI (من حسابك)</button>
+                <button type="button" class="btn btn-gold btn-sm" id="psAiSplitBtn" style="flex:1">🚀 انتج الفيديو كامل بضغطة واحدة</button>
+                <button type="button" class="btn btn-outline btn-sm" id="psAutoSplitBtn">🪄 وزّع نص جاهز بس</button>
               </div>
+              <div id="psOneButtonStatus" style="font-size:0.78rem;margin-top:6px"></div>
             </div>
 
             ${slide ? `
@@ -977,25 +978,70 @@
     if (aiSplit) {
       aiSplit.onclick = async () => {
         const txt = document.getElementById("psAutoScriptInp")?.value.trim();
-        if (!txt) { toast("✍️ اكتب الموضوع الأول."); return; }
+        if (!txt) { toast("✍️ حط البرومبت الأول."); return; }
+        const statusEl = document.getElementById("psOneButtonStatus");
+        const say = (m) => { if (statusEl) statusEl.textContent = m; setSt(m); };
         aiSplit.disabled = true;
-        toast("🤖 جاري التقسيم عبر حسابك المجاني (Gemini / Groq / OpenRouter)...");
-        const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(txt, { mode: proj.mode });
-        if (r && r.ok && Array.isArray(r.plan?.slides) && r.plan.slides.length) {
-          const imgs = proj.slides.map((s) => s.img);
-          proj.title = r.plan.title || proj.title;
-          proj.slides = r.plan.slides.map((s, i) => ({
-            id: `ai_${Date.now()}_${i}`, img: imgs[i % imgs.length] || "assets/cast/mansour.jpg",
-            headline: s.headline || `مشهد ${i + 1}`, narration: s.narration || "", emotion: s.emotion || "dramatic",
-            camera: s.camera || "zoom_in", vfx: s.vfx || "dust_motes", light: "golden_sunset", sfx: s.sfx || "dramatic_boom", lut: "saidi_warm",
+        try {
+          // 1) Directing plan: scenes, dialogue, camera, effects, music, voices
+          say("🎬 ١/٤: كتابة خطة الإخراج والسيناريو والحوار والمؤثرات...");
+          const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(txt, { mode: proj.mode });
+          let plan = (r && r.ok && Array.isArray(r.plan?.slides) && r.plan.slides.length) ? r.plan : null;
+          if (!plan) {
+            ps.autoSplitScriptToSlides(proj, txt);
+            plan = { title: proj.title, slides: proj.slides.map((s) => ({ ...s, imagePromptEn: `Cinematic photorealistic Egyptian film still: ${s.headline}, ${s.narration}` })) };
+          }
+          const chars = Array.isArray(plan.characters) ? plan.characters : [];
+          const dna = chars.map((c) => c.visual_dna_en || c.visualDnaEn || "").filter(Boolean).join("; ");
+          proj.title = plan.title || plan.series?.title || proj.title;
+          proj.aspectRatio = plan.aspect || plan.series?.aspect || proj.aspectRatio || "16:9";
+          proj.musicMood = plan.musicMood || proj.musicMood || "sad_ney";
+          proj.showIntro = false; proj.showOutro = false;
+          const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
+          proj.narratorId = femaleLead ? "N_F01" : "N_M01";
+          const slides = plan.slides.slice(0, 12);
+          proj.slides = slides.map((s, i) => ({
+            id: `one_${Date.now()}_${i}`, img: "",
+            headline: s.headline || s.title || `مشهد ${i + 1}`,
+            narration: s.narration || s.line || s.text || "",
+            dialogue: s.dialogue || "",
+            durationSec: Number(s.durationSec || s.duration_sec || 0) || 0,
+            emotion: s.emotion || "dramatic",
+            camera: s.camera || (i % 2 ? "pan_left" : "slow_zoom_in"),
+            vfx: s.vfx || "dust_motes", light: s.light || "dawn_gold",
+            sfx: s.sfx || "none", lut: s.lut || "teal_orange",
+            imagePromptEn: s.imagePromptEn || s.image_prompt_en || "",
           }));
+          // 2) Cinematic images per shot (FLUX via Worker, free quota)
+          for (let i = 0; i < proj.slides.length; i++) {
+            const s = proj.slides[i];
+            say(`🎨 ٢/٤: توليد صورة المشهد ${i + 1}/${proj.slides.length} سينمائيًا...`);
+            setPr(Math.round(15 + (i / proj.slides.length) * 55));
+            const prompt = `${s.imagePromptEn || s.headline}. ${dna}. Photorealistic 35mm Egyptian cinema still, consistent characters and wardrobe, cinematic lighting, no text, no watermark`;
+            const img = await window.KEMET_ACCOUNTS?.callSmartImageEngine?.({ prompt, seed: 441821 + i });
+            s.img = (img && img.ok && img.image) ? img.image : (proj.slides[i - 1]?.img || "assets/locations/cairo_night.jpg");
+          }
           savePhotoProj();
-          toast(`✅ تم التقسيم بنجاح عبر ${r.provider}!`);
-        } else {
-          ps.autoSplitScriptToSlides(proj, txt);
-          toast("✅ تم التقسيم محليًا فورًا (أضف مفتاح Gemini أو Groq المجاني في «🔐 حساباتي» للتقسيم السحابي!).");
+          // 3+4) Egyptian voices + effects + music + montage, then export
+          say("🎙️ ٣/٤: تسجيل الأصوات المصرية والمؤثرات والموسيقى...");
+          window.__kemetRender?.();
+          await new Promise((res) => setTimeout(res, 600));
+          const canvas2 = document.getElementById("photoCinemaCanvas") || canvas;
+          say("🎥 ٤/٤: المونتاج والإخراج السينمائي وتصدير الفيديو...");
+          const res = await ps.playPhotoMovie({ canvas: canvas2, proj, recordVideo: true, onStatus: say, onProgress: setPr });
+          if (res && res.exported && res.blobUrl) {
+            LAST_EXPORTED_PHOTO_VIDEO = res;
+            say(`✅ الفيديو جاهز: ${res.filename} · ${res.sizeKb} KB`);
+            toast(`🎉 الفيديو الكامل جاهز (${res.sizeKb} KB) بأصوات مصرية ومؤثرات ومونتاج!`);
+          } else {
+            say("⚠️ المشاهد والأصوات جاهزة، تعذر التصدير في هذا المتصفح — اضغط تصدير لإعادة المحاولة.");
+          }
+          window.__kemetRender?.();
+        } catch (err) {
+          say(`⚠️ وقف الإنتاج: ${err.message || err}`);
+        } finally {
+          aiSplit.disabled = false;
         }
-        window.__kemetRender?.();
       };
     }
 
