@@ -59,28 +59,9 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
 
-    // OpenRouter PKCE connect: no copy/paste needed. Start redirects to
-    // OpenRouter authorize; callback exchanges code and stores key in KV.
-    if (url.pathname === "/api/openrouter/start") {
-      const verifier = [...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,"0")).join("");
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-      const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-      await env.KEMET_KV.put("openrouter_verifier", verifier, { expirationTtl: 900 });
-      const cb = `${url.origin}/api/openrouter/callback`;
-      return Response.redirect(`https://openrouter.ai/auth?callback_url=${encodeURIComponent(cb)}&code_challenge=${challenge}&code_challenge_method=S256`, 302);
-    }
-    if (url.pathname === "/api/openrouter/callback") {
-      const code = url.searchParams.get("code") || "";
-      const verifier = await env.KEMET_KV.get("openrouter_verifier");
-      if (!code || !verifier) return json({ ok:false, error:"missing code/verifier" }, 400);
-      const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method:"S256" }) });
-      const j = await r.json().catch(()=>({}));
-      if (!r.ok || !j.key) return json({ ok:false, error:"exchange failed", status:r.status }, 502);
-      await env.KEMET_KV.put("openrouter_key", j.key);
-      await env.KEMET_KV.delete("openrouter_verifier");
-      return new Response("<h1 dir=rtl>تم ربط OpenRouter بكميت بنجاح ✅</h1>", { headers:{"Content-Type":"text/html; charset=utf-8"} });
-    }
-    const openrouterKey = env.OPENROUTER_API_KEY || (env.KEMET_KV ? await env.KEMET_KV.get("openrouter_key") : null);
+    // External key-linking is intentionally disabled. A shared KV key store
+    // cannot isolate credentials between users; only server-owned, explicitly
+    // free-tier providers may be enabled after billing safeguards are verified.
 
     // 1) GET /api/quota — Honest daily limits & active free engines
 
@@ -106,15 +87,10 @@ export default {
         providers: {
           gemini: { configured: !!env.GEMINI_API_KEY, limit: 500 },
           groq: { configured: !!env.GROQ_API_KEY, limit: 1000 },
-          openrouter: { configured: !!openrouterKey, limit: 50 },
-          workers_ai_flux: { configured: !!env.AI, limit: 173, unit: "images/day (10,000 neurons)" },
-          hf_video: { configured: !!env.HF_TOKEN, limit: 5, unit: "ZeroGPU clips/day" },
-          mistral: { configured: !!env.MISTRAL_API_KEY, limit: "$10/month free API credits" },
-          nvidia_nim: { configured: !!env.NVIDIA_API_KEY, limit: "free developer tier, ~40 RPM" },
-          sambanova: { configured: !!env.SAMBANOVA_API_KEY, limit: "20 req/day free, no card" },
-          cohere: { configured: !!env.COHERE_API_KEY, limit: "1,000 calls/month trial, non-commercial" },
-          pollinations: { configured: !!env.POLLINATIONS_API_KEY, limit: "Quest Pollen free balance" },
-          elevenlabs_voice: { configured: !!env.ELEVENLABS_API_KEY, limit: "10k credits/month free, non-commercial" },
+          workers_ai: { configured: !!env.AI, note: "Cloudflare account limits and billing settings apply" },
+          gemini: { configured: !!env.GEMINI_API_KEY, note: "Use only while the account remains on a verified free tier" },
+          groq: { configured: !!env.GROQ_API_KEY, note: "Use only while the account remains on a verified free tier" },
+          hf_video: { configured: !!env.HF_TOKEN, note: "Disabled unless the configured Hugging Face account is confirmed free" },
         },
       });
     }
@@ -167,35 +143,7 @@ export default {
         } catch (_) {}
       }
 
-      // Tier 3: OpenRouter :free
-      if (openrouterKey) {
-        try {
-          const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${openrouterKey}` },
-            body: JSON.stringify({ model: "openai/gpt-oss-120b:free", messages: [{ role: "system", content: sys }, { role: "user", content: prompt }] }),
-          });
-          if (r.ok) {
-            const j = await r.json();
-            const raw = (j?.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
-            return json({ ok: true, provider: "OpenRouter :free", plan: JSON.parse(raw) });
-          }
-        } catch (_) {}
-      }
-
-      // Free cloud engines (OpenAI-compatible): Mistral / NVIDIA NIM / SambaNova
-      for (const eng of [
-        { key: env.MISTRAL_API_KEY, name: "Mistral Free", url: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest" },
-        { key: env.NVIDIA_API_KEY, name: "NVIDIA NIM Free", url: "https://integrate.api.nvidia.com/v1/chat/completions", model: "meta/llama-3.3-70b-instruct" },
-        { key: env.SAMBANOVA_API_KEY, name: "SambaNova Free", url: "https://api.sambanova.ai/v1/chat/completions", model: "Meta-Llama-3.3-70B-Instruct" },
-      ]) {
-        if (!eng.key) continue;
-        try {
-          const r = await fetch(eng.url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${eng.key}` }, body: JSON.stringify({ model: eng.model, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: prompt }] }) });
-          if (r.ok) { const j = await r.json(); const raw = (j?.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim(); return json({ ok: true, provider: eng.name, plan: JSON.parse(raw) }); }
-        } catch (_) {}
-      }
-      // Tier 4: Cloudflare Workers AI Free Llama
+      // Tier 3: Cloudflare Workers AI. No external paid-credit/trial fallback.
       if (env.AI) {
         try {
           const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
@@ -238,16 +186,7 @@ export default {
         }
       } catch (_) {}
       }
-      // Source 3: Pollinations fallback
-      tried.push("pollinations");
-      try {
-        const r = await fetch(`https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?width=1024&height=576&seed=${Number(body.seed) || 441821}&nologo=true`, env.POLLINATIONS_API_KEY ? { headers: { Authorization: `Bearer ${env.POLLINATIONS_API_KEY}` } } : undefined);
-        if (r.ok) {
-          const ab = await r.arrayBuffer(); let bin = ""; const bytes = new Uint8Array(ab);
-          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-          return json({ ok: true, provider: "Pollinations", image: `data:image/jpeg;base64,${btoa(bin)}`, tried });
-        }
-      } catch (_) {}
+      // No third-party image fallback: avoid unmetered or potentially billable services.
       return json({ ok: false, error: "All image sources exhausted today", tried }, 503);
     }
 
