@@ -305,7 +305,7 @@
     endIdx = Math.min(ch.length, endIdx + pad);
     const trimmedDur = Math.max(0.6, (endIdx - startIdx) / sr);
     // Hard sanity cap so an abnormal 49s Gemini TTS WAV NEVER freezes a slide!
-    const maxReasonable = Math.max(6.5, Math.min(18, wordCount * 0.85 + 4.0));
+    const maxReasonable = Math.max(8, Math.min(26, wordCount * 1.15 + 5.0)); // c29 never cut a line mid-sentence
     const offsetSec = startIdx / sr;
     const playSec = Math.min(trimmedDur, maxReasonable);
     return { offsetSec, playSec };
@@ -321,6 +321,7 @@
       .replace(/^\s*[\u0600-\u06FF]{2,14}\s*[:：]\s*/, "")
       .replace(/https?:\/\/\S+/g, " ")
       .replace(/[A-Za-z][A-Za-z0-9_'\-]*/g, " ")
+      .replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d])
       .replace(/[#*_`~>|\\]/g, " ")
       .replace(/[^\u0600-\u06FF\u0660-\u0669\s.،؟!…:؛\-]/g, " ")
       .replace(/\s+([.،؟!…:؛])/g, "$1").replace(/\s+/g, " ").trim();
@@ -335,7 +336,7 @@
   async function speakCharacterLineInner(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
     const ac = ensureAudio();
     const rawClean = String(text || "").trim();
-    const clean = window.KEMET_VOICE_STUDIO?.applyPronunciationDict ? window.KEMET_VOICE_STUDIO.applyPronunciationDict(rawClean) : rawClean;
+    const clean = cleanSpokenAr(window.KEMET_VOICE_STUDIO?.applyPronunciationDict ? window.KEMET_VOICE_STUDIO.applyPronunciationDict(rawClean) : rawClean); // c29 dict cannot reintroduce foreign words
     if (!clean && !customAudioDataUrl) return { durationMs: 700 };
     if (tag) currentPlayingTag = tag;
     const wordCount = Math.max(1, clean.split(/\s+/).filter(Boolean).length);
@@ -471,34 +472,7 @@
     const finalPitch = Math.max(0.58, Math.min(1.55, basePitch + (vp.detune || 0) / 600));
     const finalRate = Math.max(0.72, Math.min(1.38, (vp.rate || 1.0) * (MIX.speed || 1.0)));
 
-    // 2. NATIVE ANDROID APK TEXT-TO-SPEECH (100% AUDIBLE OFFLINE INSIDE ANDROID WEBVIEW!)
-    if (window.KemetNative && typeof window.KemetNative.speakArabic === "function") {
-      try {
-        if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
-          const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
-          syntheticTalkUntil = Date.now() + estMs + 1500;
-          scheduleWordSyncedSfx(rawClean, estMs);
-          const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
-          if (started) {
-            return await new Promise((resolve) => {
-              let done = false;
-              const finish = () => {
-                if (!done) {
-                  done = true;
-                  pendingNativeTts.delete(uttId);
-                  syntheticTalkUntil = 0;
-                  resolve(finishSpeech(estMs, false));
-                }
-              };
-              pendingNativeTts.set(uttId, finish);
-              setTimeout(finish, estMs + 2800);
-            });
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts (12s timeout + silence trim + cache!)
+    // 2. Egyptian Voice Vault (c29: natural cloud voice BEFORE mechanical native TTS) via Cloudflare Worker /api/tts (12s timeout + silence trim + cache!)
     const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
     if (workerUrl) {
       try {
@@ -520,6 +494,33 @@
             ttsBufferCache.set(cacheKey, decoded);
             const out = await playBufferThroughDSP(decoded);
             return finishSpeech(out.durationMs, true);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 3. NATIVE ANDROID (fallback only, c29) APK TEXT-TO-SPEECH (100% AUDIBLE OFFLINE INSIDE ANDROID WEBVIEW!)
+    if (window.KemetNative && typeof window.KemetNative.speakArabic === "function") {
+      try {
+        if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
+          const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+          syntheticTalkUntil = Date.now() + estMs + 1500;
+          scheduleWordSyncedSfx(rawClean, estMs);
+          const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
+          if (started) {
+            return await new Promise((resolve) => {
+              let done = false;
+              const finish = () => {
+                if (!done) {
+                  done = true;
+                  pendingNativeTts.delete(uttId);
+                  syntheticTalkUntil = 0;
+                  resolve(finishSpeech(estMs, false));
+                }
+              };
+              pendingNativeTts.set(uttId, finish);
+              setTimeout(() => { try { window.KemetNative?.stopSpeak?.(); } catch (_) {} finish(); }, Math.round(estMs * 1.6) + 4000); // c29 stop voice before next line
+            });
           }
         }
       } catch (_) {}
@@ -568,7 +569,7 @@
           };
           u.onend = finish;
           u.onerror = finish;
-          setTimeout(finish, estMs + 2200);
+          setTimeout(() => { try { window.speechSynthesis.cancel(); } catch (_) {} finish(); }, Math.round(estMs * 1.6) + 4000); // c29 stop voice before next line
           window.speechSynthesis.speak(u);
         } catch (_) {
           syntheticTalkUntil = 0;
