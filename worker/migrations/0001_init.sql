@@ -1,6 +1,8 @@
--- KEMET Cinema AI — D1 schema (free-plan-first)
--- Apply with: wrangler d1 migrations apply kemet-cinema-db --remote
--- No secrets, API keys, or raw session tokens belong in this database.
+-- LEGACY DRAFT — DO NOT APPLY.
+-- This schema has not been reconciled with the existing kemet-cinema-db-test
+-- schema. See worker/D1_SCHEMA_RECONCILIATION.md before designing any upgrade.
+-- Never run this file against production. No secrets, API keys, or raw session
+-- tokens belong in D1.
 
 PRAGMA foreign_keys = ON;
 
