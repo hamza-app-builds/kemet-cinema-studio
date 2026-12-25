@@ -1,0 +1,45 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const accounts = fs.readFileSync("js/cinema-accounts.js", "utf8");
+const audio = fs.readFileSync("js/cinema-audio.js", "utf8");
+const ui = fs.readFileSync("js/cinema-v5-ui.js", "utf8");
+const worker = fs.readFileSync("worker/src/index.js", "utf8");
+const app = fs.readFileSync("js/app.js", "utf8");
+
+test("Azure Speech F0 Egyptian voices are pinned to Salma and Shakir", () => {
+  assert.match(accounts, /id: "azure_speech"/);
+  assert.match(accounts, /500,000 حرف شهريًا/);
+  assert.match(audio, /ar-EG-SalmaNeural/);
+  assert.match(audio, /ar-EG-ShakirNeural/);
+  assert.match(audio, /tts\.speech\.microsoft\.com\/cognitiveservices\/v1/);
+  assert.match(audio, /Ocp-Apim-Subscription-Key/);
+});
+
+test("Azure speech accepts only local BYOK region and key configuration", () => {
+  assert.match(audio, /getProviderValue\?\.\("azure_speech"\)/);
+  assert.match(audio, /azureRegion/);
+  assert.match(audio, /azureKey/);
+  assert.match(audio, /recordQuotaUse\?\.\("azure_speech", clean\.length\)/);
+});
+
+test("Cloudflare image generation is pinned to FLUX.2 Klein 4B and explicit Workers Free opt-in", () => {
+  assert.match(accounts, /id: "cloudflare_ai"/);
+  assert.match(accounts, /parts\[0\] !== "FREE"/);
+  assert.match(accounts, /@cf\/black-forest-labs\/flux-2-klein-4b/);
+  assert.match(accounts, /CLOUDFLARE_QUOTA_EXHAUSTED/);
+  assert.doesNotMatch(accounts, /flux-2-dev|flux-2-klein-9b/);
+});
+
+test("media setup UI warns against paid Cloudflare plans and keeps credentials device-local", () => {
+  assert.match(ui, /Workers Free فقط/);
+  assert.match(ui, /مفاتيح BYOK تُحفظ على جهازك/);
+  assert.match(ui, /لا يوجد fallback مدفوع/);
+});
+
+test("cloud video inference remains disabled; local browser video export remains available", () => {
+  assert.match(worker, /FREE_PROVIDER_NOT_VERIFIED/);
+  assert.match(app, /MediaRecorder|renderToVideoElBtn/);
+});
