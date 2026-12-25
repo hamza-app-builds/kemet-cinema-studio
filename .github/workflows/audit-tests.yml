@@ -1,0 +1,25 @@
+name: Audit branch regression tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - audit/kemet-hardening-2026-12-25
+
+permissions:
+  contents: read
+
+jobs:
+  node-regression-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run source-level regression tests
+        run: node --test tests/*.test.cjs
