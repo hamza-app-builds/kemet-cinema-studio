@@ -1,4 +1,4 @@
-const CACHE = "kemet-cinema-v20261225c22";
+const CACHE = "kemet-cinema-v20261225c23";
 const ASSETS = [
   "./",
   "./index.html",
@@ -30,13 +30,23 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // Precache independently: one missing optional asset must not abort the whole install.
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(ASSETS.map(async (asset) => {
+        const response = await fetch(asset, { cache: "reload" });
+        if (!response.ok) throw new Error(`Precache failed: ${asset} (${response.status})`);
+        await cache.put(asset, response);
+      })))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Never delete caches owned by other apps on the same origin.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("kemet-cinema-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
