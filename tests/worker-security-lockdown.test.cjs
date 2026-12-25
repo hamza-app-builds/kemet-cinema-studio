@@ -18,7 +18,7 @@ test("job API fails closed until server-side authentication and ownership checks
 
 test("arbitrary remote URL proxy is disabled until SSRF protections exist", () => {
   const routeStart = worker.indexOf('if (url.pathname === "/api/proxy-fetch"');
-  const routeEnd = worker.indexOf('return json({ ok: true, service:', routeStart);
+  const routeEnd = worker.indexOf('return json({ ok: false, code: "NOT_FOUND"', routeStart);
   assert.notEqual(routeStart, -1);
   assert.notEqual(routeEnd, -1);
   const route = worker.slice(routeStart, routeEnd);
