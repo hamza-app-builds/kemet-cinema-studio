@@ -997,7 +997,7 @@
           proj.title = plan.title || plan.series?.title || proj.title;
           proj.aspectRatio = plan.aspect || plan.series?.aspect || proj.aspectRatio || "16:9";
           proj.musicMood = plan.musicMood || proj.musicMood || "sad_ney";
-          proj.showIntro = false; proj.showOutro = false;
+          proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
           const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
           proj.narratorId = femaleLead ? "N_F01" : "N_M01";
           const slides = plan.slides.slice(0, 12);
