@@ -23,7 +23,7 @@
     { id: "groq", name: "⚡ Groq API — Free plan", type: "key", dailyLimit: null, unit: "حسب الموديل والحساب", freeNote: "استخدم حساب Groq Free فقط. الحدود تختلف حسب الموديل وتظهر في لوحة Groq؛ لا ترقي الحساب إلى Developer.", placeholder: "gsk_..." },
     { id: "openrouter", name: "🔀 OpenRouter — Free models only", type: "key", dailyLimit: 50, unit: "طلب/يوم", freeNote: "يستخدم الموجّه openrouter/free فقط؛ 50 طلبًا يوميًا للحسابات التي لم تشترِ رصيدًا، مع حد 20 طلبًا/دقيقة.", placeholder: "sk-or-v1-..." },
     { id: "azure_speech", name: "🎙️ Microsoft Azure Speech — F0 Free", type: "key", dailyLimit: null, unit: "حرف", freeNote: "صوت مصري عصبي طبيعي: سلمى/شاكر. حصة F0 المجانية 500,000 حرف شهريًا. أدخل المنطقة|مفتاح Speech. لا تستخدم S0 ولا تربط ترقية مدفوعة.", placeholder: "eastus|مفتاح Azure Speech" },
-    { id: "cloudflare_ai", name: "🖼️ Cloudflare Workers AI — FLUX.2 Klein 4B", type: "key", dailyLimit: null, unit: "Neuron", freeNote: "توليد صور FLUX.2 Klein 4B. أدخل FREE|Account ID|API Token، ويجب أن يكون حساب Workers Free فقط. الحصة 10,000 Neurons يوميًا؛ على Workers Paid قد تُحسب الزيادة، لذلك لا تربط حسابًا مدفوعًا.", placeholder: "FREE|Account ID|API Token" },
+    { id: "cloudflare_ai", name: "🖼️ Cloudflare Workers AI — FLUX.2 Klein 4B", type: "key", dailyLimit: 10000, unit: "Neuron", freeNote: "توليد صور FLUX.2 Klein 4B. أدخل FREE|Account ID|API Token، ويجب أن يكون حساب Workers Free فقط. الحصة 10,000 Neurons يوميًا؛ على Workers Paid قد تُحسب الزيادة، لذلك لا تربط حسابًا مدفوعًا.", placeholder: "FREE|Account ID|API Token" },
   ];
 
   const DEFAULT_ADMIN_CFG = {
@@ -513,13 +513,17 @@
     }
     const prompt = String(options.prompt || "").trim().slice(0, 4000);
     if (!prompt) return { ok: false, code: "EMPTY_PROMPT", error: "اكتب وصف الصورة أولًا." };
-    const width = Math.max(512, Math.min(1024, Math.round(Number(options.width || 768) / 64) * 64));
-    const height = Math.max(512, Math.min(1024, Math.round(Number(options.height || 768) / 64) * 64));
+    const requestedWidth = Number(options.width ?? 768);
+    const requestedHeight = Number(options.height ?? 768);
+    const width = Math.max(256, Math.min(1920, Math.round((Number.isFinite(requestedWidth) ? requestedWidth : 768) / 64) * 64));
+    const height = Math.max(256, Math.min(1920, Math.round((Number.isFinite(requestedHeight) ? requestedHeight : 768) / 64) * 64));
+    const requestedSeed = Number(options.seed ?? 441821);
+    const seed = Number.isFinite(requestedSeed) ? Math.max(0, Math.min(2147483647, Math.floor(requestedSeed))) : 441821;
     const form = new FormData();
     form.append("prompt", prompt);
     form.append("width", String(width));
     form.append("height", String(height));
-    form.append("seed", String(Math.max(0, Math.floor(Number(options.seed || 441821)))));
+    form.append("seed", String(seed));
     try {
       const response = await fetch(
         `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`,
@@ -539,8 +543,12 @@
       if (!payload?.success || typeof image !== "string" || image.length < 1000) {
         return { ok: false, code: "INVALID_IMAGE_RESPONSE", error: "استجابة مزود الصور غير صالحة؛ لم يتم اعتماد أي صورة." };
       }
-      recordQuotaUse("cloudflare_ai", 1);
-      return { ok: true, image: image.startsWith("data:") ? image : `data:image/png;base64,${image}`, provider: "Cloudflare Workers AI · FLUX.2 Klein 4B", width, height };
+      // Cloudflare prices FLUX.2 Klein 4B at 104.2 Neurons per output MP,
+      // with a 1 MP minimum. This is a local estimate; Cloudflare enforces the real quota.
+      const outputMegapixels = Math.max(1, (width * height) / (1024 * 1024));
+      const neurons = Math.round(104.2 * outputMegapixels * 10) / 10;
+      recordQuotaUse("cloudflare_ai", neurons);
+      return { ok: true, image: image.startsWith("data:") ? image : `data:image/png;base64,${image}`, provider: "Cloudflare Workers AI · FLUX.2 Klein 4B", width, height, neurons };
     } catch (error) {
       return { ok: false, code: "CLOUDFLARE_IMAGE_NETWORK_ERROR", error: "تعذر الاتصال بـCloudflare. راجع اتصال الإنترنت وإعدادات CORS، ولم يتم التحويل إلى مزود مدفوع." };
     }
