@@ -486,8 +486,7 @@
       }
     }
 
-    // 3. NATIVE ANDROID APK TEXT-TO-SPEECH
-(100% AUDIBLE OFFLINE INSIDE ANDROID WEBVIEW!)
+    // 3. NATIVE ANDROID APK TEXT-TO-SPEECH (100% audible offline inside Android WebView).
     if (window.KemetNative && typeof window.KemetNative.speakArabic === "function") {
       try {
         if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
