@@ -23,7 +23,7 @@
     { id: "groq", name: "⚡ Groq API — Free plan", type: "key", dailyLimit: null, unit: "حسب الموديل والحساب", freeNote: "استخدم حساب Groq Free فقط. الحدود تختلف حسب الموديل وتظهر في لوحة Groq؛ لا ترقي الحساب إلى Developer.", placeholder: "gsk_..." },
     { id: "openrouter", name: "🔀 OpenRouter — Free models only", type: "key", dailyLimit: 50, unit: "طلب/يوم", freeNote: "يستخدم الموجّه openrouter/free فقط؛ 50 طلبًا يوميًا للحسابات التي لم تشترِ رصيدًا، مع حد 20 طلبًا/دقيقة.", placeholder: "sk-or-v1-..." },
     { id: "azure_speech", name: "🎙️ Microsoft Azure Speech — F0 Free", type: "key", dailyLimit: null, unit: "حرف", freeNote: "صوت مصري عصبي طبيعي: سلمى/شاكر. حصة F0 المجانية 500,000 حرف شهريًا. أدخل المنطقة|مفتاح Speech. لا تستخدم S0 ولا تربط ترقية مدفوعة.", placeholder: "eastus|مفتاح Azure Speech" },
-    { id: "cloudflare_ai", name: "🖼️ Cloudflare Workers AI — FLUX.2 Klein 4B", type: "key", dailyLimit: 10000, unit: "Neuron", freeNote: "توليد صور FLUX.2 Klein 4B. أدخل FREE|Account ID|API Token، ويجب أن يكون حساب Workers Free فقط. الحصة 10,000 Neurons يوميًا؛ على Workers Paid قد تُحسب الزيادة، لذلك لا تربط حسابًا مدفوعًا.", placeholder: "FREE|Account ID|API Token" },
+    { id: "cloudflare_ai", name: "🖼️ Cloudflare Workers AI — FLUX.2 Klein 4B", type: "key", dailyLimit: 10000, unit: "Neuron", freeNote: "توليد صور FLUX.2 Klein 4B. أدخل FREE|Account ID|API Token، ويجب أن يكون حساب Workers Free فقط. الحصة 10,000 Neurons يوميًا؛ عداد كميت تقديري محليًا وCloudflare يفرض الحد الفعلي. على Workers Paid قد تُحسب الزيادة، لذلك لا تربط حسابًا مدفوعًا.", placeholder: "FREE|Account ID|API Token" },
   ];
 
   const DEFAULT_ADMIN_CFG = {
