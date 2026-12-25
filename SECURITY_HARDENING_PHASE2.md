@@ -66,3 +66,21 @@ Until authentication and ownership checks exist:
 ## Release status
 
 **Not production-ready.** No deployment or production data changes were performed.
+
+## Follow-up: public inference and D1 migration safety
+
+A further review found that public Worker routes could invoke Gemini, Groq, Cloudflare Workers AI, Gemini TTS, or an unofficial Google Translate TTS endpoint without server-verified identity or atomic per-user quotas. Because the owner requires zero charges and the provider account billing tiers cannot be verified from source code, the following routes now fail closed on the audit branch:
+
+- `POST /api/plan`, `POST /api/image`, `POST /api/tts`, and `POST /api/video`.
+- `POST/GET /api/jobs` remains disabled until trusted authentication and ownership checks exist.
+- `POST /api/proxy-fetch` remains disabled pending SSRF-safe allowlisting.
+- `GET /api/voices` returns metadata only.
+- `POST /api/review` runs deterministic local checks only; no AI inference.
+- `GET /api/quota` reports paused provider status and no longer publishes unverified daily quota numbers.
+- Unknown API routes now return 404.
+
+This deliberately reduces cloud functionality until non-billable provider tiers, authentication, and per-user limits can be proven. No live Worker was deployed.
+
+The checked-in `worker/migrations/0001_init.sql` is now explicitly marked **LEGACY DRAFT — DO NOT APPLY**. It conflicts with the reported existing test D1 schema. Added `worker/D1_SCHEMA_RECONCILIATION.md` with the owner-reported `jobs`, `productions`, `version`, and `kv_migration_log` fields, the already-tested stale-write behavior, read-only schema inspection queries, and gates for designing a safe additive migration. No D1 query or migration was run.
+
+Regression coverage was expanded for public inference shutdown, quota claims, fail-closed jobs, unknown routes, and migration safety. The audit workflow also runs `node --check worker/src/index.js` before the Node test suite.
