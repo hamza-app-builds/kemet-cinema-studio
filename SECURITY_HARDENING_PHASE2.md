@@ -43,7 +43,7 @@ Added `worker/wrangler.test.example.toml` with separate `kemet-cinema-db-test` n
 - `tests/worker-free-only.test.cjs`: verifies paid/trial/unverified provider credentials and endpoints are absent, shared OpenRouter KV credential routes are removed, third-party image fallback is absent, and video fails closed.
 - `tests/service-worker-cache.test.cjs`: verifies static asset and private/no-store regex behavior.
 
-These are source-level regression tests. They have **not yet been executed in a repository checkout/CI environment**; do not treat them as passing runtime tests.
+These are source-level regression tests (not Cloudflare integration or browser E2E tests). They were executed by GitHub Actions workflow run `51788165720` on audit commit `69ab31148362aa46685d0d7e742229a357a55b55`: **8 tests passed, 0 failed**. The run does not validate live Cloudflare bindings, D1/KV connectivity, provider billing, or deployed behavior.
 
 ## Remaining blockers before production readiness
 
