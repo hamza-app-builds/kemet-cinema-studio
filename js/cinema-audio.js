@@ -256,7 +256,7 @@
   /* =========================================================================
    * SPEAK LINE WITH LOCKED CHARACTER VOICE (M01–F20) + ACOUSTIC ENVIRONMENT
    * ========================================================================= */
-  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "") {
+  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
     const ac = ensureAudio();
     const clean = String(text || "").trim();
     if (!clean && !customAudioDataUrl) return { durationMs: 700 };
@@ -396,11 +396,17 @@
       } catch (_) {}
     }
 
-    // 3. User's Cloudflare Worker /api/tts (Streams real Arabic MP3 directly into WebAudio + MP4 Export!)
+    // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts
+    // Real Egyptian-dialect persona (Salma/Shakir/Saidi/mother/...) performed
+    // by Gemini TTS, decoded into WebAudio so it is captured in exports.
     const workerUrl = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
     if (workerUrl) {
       try {
-        const res = await fetch(`${workerUrl}/api/tts?text=${encodeURIComponent(clean.slice(0, 200))}`);
+        const res = await fetch(`${workerUrl}/api/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean.slice(0, 600), voice: egyptianVoice || (vp.gender === "female" ? "salma" : "shakir"), emotion }),
+        });
         if (res.ok) {
           const ab = await res.arrayBuffer();
           if (ab.byteLength > 400) {

@@ -40,31 +40,31 @@
 
   const NARRATORS = [
     // 12 راوي مصري رجالي
-    { id: "N_M01", name: "🎙️ راوي وثائقي فخم (صوت عميق)", gender: "male", voiceId: "M16", sample: "في قلب مصر… كل صورة وراها حكاية تستاهل تتسمع!" },
-    { id: "N_M02", name: "🔥 حكواتي شعبي مصري درامي", gender: "male", voiceId: "M01", sample: "اسمع بقى الحكاية دي من أولها… عشان اللي جاي هيفاجئك!" },
-    { id: "N_M03", name: "🏜️ راوي صعيدي أصيل وهيبة", gender: "male", voiceId: "M02", sample: "يا ولدي… التاريخ ما بينساش أبدًا، والكلمة ليها تمنها!" },
-    { id: "N_M04", name: "⚡ مذيع إعلانات وبرومو حماسي", gender: "male", voiceId: "M08", sample: "استعد لأقوى تجربة… عرض حصري مش هيتكرر تاني!" },
-    { id: "N_M05", name: "👻 راوي رعب وغموض وتحقيقات", gender: "male", voiceId: "M15", sample: "الساعة كانت تلاتة الفجر… والباب اتفتح لوحده من غير صوت!" },
-    { id: "N_M06", name: "📰 مذيع نشرة أخبار وتقارير عاجلة", gender: "male", voiceId: "M05", sample: "تطورات عاجلة ومتسارعة نرصدها لكم الآن بالصوت والصورة." },
-    { id: "N_M07", name: "😂 شاب مصري كوميدي وساخر", gender: "male", voiceId: "M07", sample: "تخيّل تصحى الصبح تلاقي الدنيا كلها مقلوبة بالشكل ده!" },
-    { id: "N_M08", name: "👑 راوي تاريخي فرعوني ملحمي", gender: "male", voiceId: "M19", sample: "منذ آلاف السنين، شيّد أجدادنا معجزة حيّرت العالم كله!" },
-    { id: "N_M09", name: "💔 صوت إنساني دافئ وحنين", gender: "male", voiceId: "M09", sample: "أحيانًا لحظة واحدة بسيطة بتغيّر مصير إنسان للأبد…" },
-    { id: "N_M10", name: "🏙️ شاب قاهري ستوري وتيك توك", gender: "male", voiceId: "M03", sample: "لو عاوز تعرف السر الحقيقي ورا الموضوع ده، كمل الفيديو للآخر!" },
-    { id: "N_M11", name: "🕌 راوي روحاني هادئ ومؤثر", gender: "male", voiceId: "M18", sample: "وتبقى الحكمة نورًا يهدي القلوب في أصعب اللحظات." },
-    { id: "N_M12", name: "🚔 محقق جنائي حازم", gender: "male", voiceId: "M06", sample: "الدليل الوحيد كان قدام عيون الكل… بس محدش أخد باله منه!" },
+    { id: "N_M01", name: "🎙️ راوي وثائقي فخم (صوت عميق)", gender: "male", voiceId: "M16", egyptianVoice: "shakir", sample: "في قلب مصر… كل صورة وراها حكاية تستاهل تتسمع!" },
+    { id: "N_M02", name: "🔥 حكواتي شعبي مصري درامي", gender: "male", voiceId: "M01", egyptianVoice: "alley_teacher", sample: "اسمع بقى الحكاية دي من أولها… عشان اللي جاي هيفاجئك!" },
+    { id: "N_M03", name: "🏜️ راوي صعيدي أصيل وهيبة", gender: "male", voiceId: "M02", egyptianVoice: "saidi_narrator", sample: "يا ولدي… التاريخ ما بينساش أبدًا، والكلمة ليها تمنها!" },
+    { id: "N_M04", name: "⚡ مذيع إعلانات وبرومو حماسي", gender: "male", voiceId: "M08", egyptianVoice: "news_anchor", sample: "استعد لأقوى تجربة… عرض حصري مش هيتكرر تاني!" },
+    { id: "N_M05", name: "👻 راوي رعب وغموض وتحقيقات", gender: "male", voiceId: "M15", egyptianVoice: "horror_narrator", sample: "الساعة كانت تلاتة الفجر… والباب اتفتح لوحده من غير صوت!" },
+    { id: "N_M06", name: "📰 مذيع نشرة أخبار وتقارير عاجلة", gender: "male", voiceId: "M05", egyptianVoice: "news_anchor", sample: "تطورات عاجلة ومتسارعة نرصدها لكم الآن بالصوت والصورة." },
+    { id: "N_M07", name: "😂 شاب مصري كوميدي وساخر", gender: "male", voiceId: "M07", egyptianVoice: "comic", sample: "تخيّل تصحى الصبح تلاقي الدنيا كلها مقلوبة بالشكل ده!" },
+    { id: "N_M08", name: "👑 راوي تاريخي فرعوني ملحمي", gender: "male", voiceId: "M19", egyptianVoice: "old_storyteller", sample: "منذ آلاف السنين، شيّد أجدادنا معجزة حيّرت العالم كله!" },
+    { id: "N_M09", name: "💔 صوت إنساني دافئ وحنين", gender: "male", voiceId: "M09", egyptianVoice: "shakir", sample: "أحيانًا لحظة واحدة بسيطة بتغيّر مصير إنسان للأبد…" },
+    { id: "N_M10", name: "🏙️ شاب قاهري ستوري وتيك توك", gender: "male", voiceId: "M03", egyptianVoice: "comic", sample: "لو عاوز تعرف السر الحقيقي ورا الموضوع ده، كمل الفيديو للآخر!" },
+    { id: "N_M11", name: "🕌 راوي روحاني هادئ ومؤثر", gender: "male", voiceId: "M18", egyptianVoice: "old_storyteller", sample: "وتبقى الحكمة نورًا يهدي القلوب في أصعب اللحظات." },
+    { id: "N_M12", name: "🚔 محقق جنائي حازم", gender: "male", voiceId: "M06", egyptianVoice: "villain", sample: "الدليل الوحيد كان قدام عيون الكل… بس محدش أخد باله منه!" },
     // 12 راوية مصرية نسائية
-    { id: "N_F01", name: "✨ راوية وثائقية دافئة ومثقفة", gender: "female", voiceId: "F01", sample: "رحلة بصرية ساحرة بتكشف تفاصيل عمرك ما شفتها قبل كده." },
-    { id: "N_F02", name: "💔 صوت نسائي عاطفي مؤثر جدًا", gender: "female", voiceId: "F09", sample: "وفي وسط كل الزحمة دي… كانت لسه بتحلم ببداية جديدة." },
-    { id: "N_F03", name: "⚡ مذيعة إعلانات سوشيال وريلز", gender: "female", voiceId: "F06", sample: "أخيرًا وصلت التجربة اللي الكل كان مستنيها — شوف التفاصيل!" },
-    { id: "N_F04", name: "🔥 راوية دراما رمضان قوية", gender: "female", voiceId: "F02", sample: "الحقيقة ما بتستخباش للأبد… والنهارده كل الأقنعة هتقع!" },
-    { id: "N_F05", name: "👵 حكايات جدّة وحنّية صعيدية", gender: "female", voiceId: "F03", sample: "تعالى يا ضنايا أحكيلك حكاية من أيام زمان والبركة." },
-    { id: "N_F06", name: "👻 راوية غموض وتشويق هامس", gender: "female", voiceId: "F15", sample: "كلهم قالوا إنها مجرد أسطورة… لحد الليلة اللي سمعوا فيها الصوت!" },
-    { id: "N_F07", name: "📰 مذيعة تقارير وتحقيقات", gender: "female", voiceId: "F10", sample: "في تقريرنا النهارده، بنكشف بالأرقام والصور القصة الكاملة." },
-    { id: "N_F08", name: "😂 بنت مصرية مرحة لريلز كوميدي", gender: "female", voiceId: "F07", sample: "بصراحة بقى… الموقف ده حصل معانا كلنا ومحدش يقدر ينكر!" },
-    { id: "N_F09", name: "🌸 صوت شاعري هادئ للخواطر", gender: "female", voiceId: "F12", sample: "في بعض الذكريات بتفضل عايشة جوانا زي النور اللي ما بينطفيش." },
-    { id: "N_F10", name: "🎓 صوت تعليمي واضح للشرح", gender: "female", voiceId: "F14", sample: "في تلات خطوات بسيطة جدًا، هتفهم الموضوع كامل من غير تعقيد." },
-    { id: "N_F11", name: "👑 راوية قصص تاريخية وملكات", gender: "female", voiceId: "F18", sample: "كانت ملكة استثنائية صنعت مجدًا حفر اسمه على جدران المعابد." },
-    { id: "N_F12", name: "💪 ست مصرية جدعة وحماسية", gender: "female", voiceId: "F04", sample: "ما تستسلمش أبدًا… خطوة واحدة صح كفيلة تغيّر حياتك كلها!" },
+    { id: "N_F01", name: "✨ راوية وثائقية دافئة ومثقفة", gender: "female", voiceId: "F01", egyptianVoice: "salma", sample: "رحلة بصرية ساحرة بتكشف تفاصيل عمرك ما شفتها قبل كده." },
+    { id: "N_F02", name: "💔 صوت نسائي عاطفي مؤثر جدًا", gender: "female", voiceId: "F09", egyptianVoice: "romantic", sample: "وفي وسط كل الزحمة دي… كانت لسه بتحلم ببداية جديدة." },
+    { id: "N_F03", name: "⚡ مذيعة إعلانات سوشيال وريلز", gender: "female", voiceId: "F06", egyptianVoice: "alex_girl", sample: "أخيرًا وصلت التجربة اللي الكل كان مستنيها — شوف التفاصيل!" },
+    { id: "N_F04", name: "🔥 راوية دراما رمضان قوية", gender: "female", voiceId: "F02", egyptianVoice: "egyptian_mother", sample: "الحقيقة ما بتستخباش للأبد… والنهارده كل الأقنعة هتقع!" },
+    { id: "N_F05", name: "👵 حكايات جدّة وحنّية صعيدية", gender: "female", voiceId: "F03", egyptianVoice: "egyptian_mother", sample: "تعالى يا ضنايا أحكيلك حكاية من أيام زمان والبركة." },
+    { id: "N_F06", name: "👻 راوية غموض وتشويق هامس", gender: "female", voiceId: "F15", egyptianVoice: "horror_narrator", sample: "كلهم قالوا إنها مجرد أسطورة… لحد الليلة اللي سمعوا فيها الصوت!" },
+    { id: "N_F07", name: "📰 مذيعة تقارير وتحقيقات", gender: "female", voiceId: "F10", egyptianVoice: "salma", sample: "في تقريرنا النهارده، بنكشف بالأرقام والصور القصة الكاملة." },
+    { id: "N_F08", name: "😂 بنت مصرية مرحة لريلز كوميدي", gender: "female", voiceId: "F07", egyptianVoice: "alex_girl", sample: "بصراحة بقى… الموقف ده حصل معانا كلنا ومحدش يقدر ينكر!" },
+    { id: "N_F09", name: "🌸 صوت شاعري هادئ للخواطر", gender: "female", voiceId: "F12", egyptianVoice: "romantic", sample: "في بعض الذكريات بتفضل عايشة جوانا زي النور اللي ما بينطفيش." },
+    { id: "N_F10", name: "🎓 صوت تعليمي واضح للشرح", gender: "female", voiceId: "F14", egyptianVoice: "salma", sample: "في تلات خطوات بسيطة جدًا، هتفهم الموضوع كامل من غير تعقيد." },
+    { id: "N_F11", name: "👑 راوية قصص تاريخية وملكات", gender: "female", voiceId: "F18", egyptianVoice: "salma", sample: "كانت ملكة استثنائية صنعت مجدًا حفر اسمه على جدران المعابد." },
+    { id: "N_F12", name: "💪 ست مصرية جدعة وحماسية", gender: "female", voiceId: "F04", egyptianVoice: "egyptian_mother", sample: "ما تستسلمش أبدًا… خطوة واحدة صح كفيلة تغيّر حياتك كلها!" },
   ];
 
   const EMOTIONS = [
@@ -924,7 +924,7 @@
 
       const prevSpeed = window.KEMET_AUDIO?.getMix?.().speed || 1.0;
       window.KEMET_AUDIO?.setMix?.({ speed: emo.rateMul });
-      await window.KEMET_AUDIO?.speakCharacterLine?.(slide.narration || slide.headline || "", narr.voiceId, emo.acoustic || "normal", "", "photo_movie");
+      await window.KEMET_AUDIO?.speakCharacterLine?.(slide.narration || slide.headline || "", narr.voiceId, emo.acoustic || "normal", "", "photo_movie", narr.egyptianVoice || "", slide.emotion || "");
       window.KEMET_AUDIO?.setMix?.({ speed: prevSpeed });
       // Honour the planned slide duration (e.g. 6 slides x 10s = a full minute):
       // if narration finished early, hold the shot for the remaining planned time.
@@ -952,7 +952,7 @@
       photoRaf = requestAnimationFrame(oLoop);
       const mainNarr = NARRATORS.find((n) => n.id === proj.narratorId) || NARRATORS[0];
       if (proj.outroSpoken && proj.outroSpoken.trim()) {
-        await window.KEMET_AUDIO?.speakCharacterLine?.(proj.outroSpoken, mainNarr.voiceId, "normal", "", "photo_outro");
+        await window.KEMET_AUDIO?.speakCharacterLine?.(proj.outroSpoken, mainNarr.voiceId, "normal", "", "photo_outro", mainNarr.egyptianVoice || "", "");
       } else {
         await new Promise((r) => setTimeout(r, 2400));
       }
