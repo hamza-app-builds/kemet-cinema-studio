@@ -3001,7 +3001,7 @@ ${scTxt}`;
     if (!b) return;
     if (getGpuUrl()) b.textContent = "🚀 GPU متصل";
     else if (window.KEMET_ACCOUNTS?.getProviderValue?.("worker")) b.textContent = "☁️ Worker متصل";
-    else if (hasCloudApi()) b.textContent = "🌐 سحابي (FLUX)";
+    else if (hasCloudApi()) b.textContent = "🌐 اتصال الموقع متاح (الخدمات السحابية تحتاج إعداد خادم)";
     else if (navigator.onLine) b.textContent = "⚡ استوديو سريع";
     else b.textContent = "📴 أوفلاين";
   }
