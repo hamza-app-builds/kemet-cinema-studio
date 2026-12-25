@@ -366,6 +366,28 @@
               </div>
               <div id="psOneButtonStatus" style="font-size:0.78rem;margin-top:6px"></div>
             </div>
+            <div class="sub-box" style="margin-bottom:10px;border:1px solid #c9a227">
+              <label class="field-label" style="margin-top:0">🎩 مدير الإنتاج بالذكاء الاصطناعي — جوه الموقع</label>
+              <div id="psManagerPanel" style="font-size:0.8rem;line-height:1.7">بيحمّل حالة خط الإنتاج...</div>
+              <div style="display:flex;gap:6px;margin-top:6px">
+                <input class="txt" id="psManagerAsk" placeholder="اسأل مدير الإنتاج: إيه اللي شغال؟ فاضل قد إيه؟" style="flex:1">
+                <button type="button" class="btn btn-gold btn-sm" id="psManagerAskBtn">اسأله</button>
+              </div>
+              <div id="psManagerReply" style="font-size:0.8rem;margin-top:6px"></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+                <label style="font-size:0.75rem">وضع الإنتاج<select class="txt" id="mgrMode"><option value="cinematic">سينمائي (جودة أعلى)</option><option value="fast">سريع (نفس اليوم)</option></select></label>
+                <label style="font-size:0.75rem">عدد الحلقات<select class="txt" id="mgrEpisodes"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
+                <label style="font-size:0.75rem">الراوي<select class="txt" id="mgrNarrator"><option value="auto">تلقائي حسب البطل</option><option value="female">راوية مصرية</option><option value="male">راوي مصري</option></select></label>
+                <label style="font-size:0.75rem">الأبعاد<select class="txt" id="mgrAspect"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrSubs" checked> ترجمة محروقة</label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrRetry" checked> إعادة المشاهد الفاشلة تلقائيًا</label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrFailover" checked> موقع يقع؟ اللي بعده يكمل</label>
+                <label style="font-size:0.75rem"><input type="checkbox" id="mgrNotify" checked> إيميل عند الانتهاء</label>
+              </div>
+              <div id="mgrProviders" style="font-size:0.75rem;margin-top:6px">حالة المواقع: بيتحقق...</div>
+
+            </div>
+
 
             ${slide ? `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -971,7 +993,7 @@
     try { localStorage.setItem(JOB_KEY, JSON.stringify(jobs.slice(0,20))); } catch(_){}
     const w = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker")||"").replace(/\/$/,"");
     if (w) fetch(`${w}/api/jobs`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(job) }).catch(()=>{});
-    showManagerBanner();
+    showManagerBanner(); if (window.KEMET_MANAGER?.renderManagerPanel) window.KEMET_MANAGER.renderManagerPanel();
   }
   function showManagerBanner(){
     const jobs = loadJobs(); if (!jobs.length) return;
@@ -986,6 +1008,18 @@
   }
   window.KEMET_MANAGER = { loadJobs, saveJob, showManagerBanner };
   setTimeout(showManagerBanner, 1200);
+  function renderManagerPanel(){
+    const el = document.getElementById("psManagerPanel"); if (!el) return;
+    const jobs = loadJobs();
+    if (!jobs.length) { el.innerHTML = "أنا مدير الإنتاج. لسه مفيش شغل في الخط — حط برومبت فوق واضغط إنتاج، وأنا هقسم الشغل على المواقع المربوطة وأتابع النسبة والوقت لحد الإخراج النهائي."; return; }
+    const pv=document.getElementById("mgrProviders");
+    if (pv && !pv.dataset.done) { pv.dataset.done="1"; const w=(window.KEMET_ACCOUNTS?.getProviderValue?.("worker")||"").replace(/\/$/,"");
+      if (w) fetch(`${w}/api/quota`).then(r=>r.json()).then(j=>{ const on=Object.entries(j.providers||{}).filter(([,v])=>v.configured).map(([k])=>k); pv.textContent=`حالة المواقع المربوطة (${on.length} شغال): ${on.join(" · ")} — لو موقع وقع، اللي بعده بيكمل تلقائيًا.`; }).catch(()=>{ pv.textContent="حالة المواقع: تعذر التحقق دلوقتي."; }); }
+    el.innerHTML = jobs.slice(0,5).map((j)=>`🎬 <b>${j.title}</b> — ${j.done ? "خلص ١٠٠٪ وجاهز للتحميل ✅" : `${j.stage} · تم ${j.percent}٪ · فاضل تقريبًا ${j.etaMin} دقيقة`}<div style="height:8px;background:#333;border-radius:99px;overflow:hidden;margin:4px 0 8px"><div style="height:100%;width:${j.percent}%;background:linear-gradient(90deg,#c9a227,#f5d98b)"></div></div>`).join("");
+  }
+  window.KEMET_MANAGER.renderManagerPanel = renderManagerPanel;
+  setInterval(renderManagerPanel, 3000); setTimeout(renderManagerPanel, 1300);
+
   // Auto-Split Script & AI Split
     const autoSplit = document.getElementById("psAutoSplitBtn");
     if (autoSplit) {
@@ -998,6 +1032,17 @@
         window.__kemetRender?.();
       };
     }
+
+    const mgrBtn = document.getElementById("psManagerAskBtn");
+    if (mgrBtn) mgrBtn.onclick = async () => {
+      const q = document.getElementById("psManagerAsk")?.value.trim() || "إيه حالة الإنتاج؟";
+      const rep = document.getElementById("psManagerReply");
+      const jobs = window.KEMET_MANAGER?.loadJobs?.() || [];
+      if (rep) rep.textContent = "🎩 مدير الإنتاج بيفكر...";
+      const ctx = jobs.length ? jobs.map((j)=>`${j.title}: ${j.stage} ${j.percent}% eta ${j.etaMin}min done=${j.done}`).join(" | ") : "no jobs yet";
+      const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(`You are the AI production manager inside Kemet Cinema site. Answer Ahmed in Egyptian Arabic, short and clear. Jobs: ${ctx}. Question: ${q}`, {});
+      if (rep) rep.textContent = (r && r.ok) ? `🎩 ${JSON.stringify(r.plan).slice(0,400)}` : `🎩 ${jobs.length ? `الشغل الحالي: ${jobs[0].title} — ${jobs[0].stage}، تم ${jobs[0].percent}٪، فاضل تقريبًا ${jobs[0].etaMin} دقيقة.` : "لسه مفيش شغل في خط الإنتاج."}`;
+    };
     const aiSplit = document.getElementById("psAiSplitBtn");
     if (aiSplit) {
       aiSplit.onclick = async () => {
@@ -1027,7 +1072,7 @@
           proj.musicMood = plan.musicMood || proj.musicMood || "sad_ney";
           proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
           const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
-          proj.narratorId = femaleLead ? "N_F01" : "N_M01";
+          const mgrNarr=document.getElementById("mgrNarrator")?.value; proj.narratorId = mgrNarr==="female" ? "N_F01" : mgrNarr==="male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01"); proj.aspect = document.getElementById("mgrAspect")?.value || "16:9";
           const slides = plan.slides.slice(0, 12);
           proj.slides = slides.map((s, i) => ({
             id: `one_${Date.now()}_${i}`, img: "",
