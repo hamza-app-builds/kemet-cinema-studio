@@ -199,7 +199,7 @@
         id: `zip_${Date.now()}_${i}`,
         img: zipImgs[i]?.src || s.img || fallbackImgs[i % fallbackImgs.length],
         headline: s.headline || s.title || `مشهد ${i + 1}`,
-        narration: s.narration || s.line || s.text || "",
+        narration: String(s.narration || s.line || s.text || "").slice(0, 220),
         dialogue: s.dialogue || "",
         durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 8) || 8),
         narratorId: s.narratorId || "",
@@ -1083,7 +1083,7 @@
           proj.showIntro = false; proj.showOutro = false; proj.transition = "crossfade"; proj.aspect = "16:9";
           const femaleLead = chars[0]?.gender === "female" || /ليلى|ست|بنت|أم|جدت/.test(txt);
           const mgrNarr=document.getElementById("mgrNarrator")?.value; proj.narratorId = mgrNarr==="female" ? "N_F01" : mgrNarr==="male" ? "N_M01" : (femaleLead ? "N_F01" : "N_M01"); proj.aspect = document.getElementById("mgrAspect")?.value || "16:9";
-          let slides = plan.slides.slice(0, 12);
+          let slides = plan.slides.filter((s)=>!/حوار مصري طبيعي|راوية مصرية|موسيقى ناي|مؤثرات بحر|إضاءة فجر|غلاف أولًا|نهاية مفتوحة بسؤال/.test(`${s.headline||""} ${s.narration||""}`)).slice(0, 10);
           if (slides.length < 8) {
             const sentences = txt.split(/[.!؟\n،]/).map((x)=>x.trim()).filter((x)=>x.length>12);
             const shots = ["wide establishing shot of the location","medium shot, character enters","close-up on hands and the key object","two-shot dialogue, mother warns her","over-shoulder shot at the wooden door","close-up face reaction, suspense","interior reveal shot, old photo and letter","final close-up, open question look to camera"];
@@ -1096,7 +1096,7 @@
           proj.slides = slides.map((s, i) => ({
             id: `one_${Date.now()}_${i}`, img: "",
             headline: s.headline || s.title || `مشهد ${i + 1}`,
-            narration: s.narration || s.line || s.text || "",
+            narration: String(s.narration || s.line || s.text || "").slice(0, 220),
             dialogue: s.dialogue || "",
             durationSec: Math.min(10, Number(s.durationSec || s.duration_sec || 8) || 8),
             emotion: s.emotion || "dramatic",
