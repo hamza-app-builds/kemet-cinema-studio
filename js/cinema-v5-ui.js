@@ -384,6 +384,7 @@
                 <label style="font-size:0.75rem"><input type="checkbox" id="mgrFailover" checked> موقع يقع؟ اللي بعده يكمل</label>
                 <label style="font-size:0.75rem"><input type="checkbox" id="mgrNotify" checked> إيميل عند الانتهاء</label>
               </div>
+              <div style="margin-top:6px"><button type="button" class="btn btn-outline btn-sm" id="mgrAgentBtn">🤖 ربط وكيل ذكاء اصطناعي</button><div id="mgrAgent" style="font-size:0.75rem;margin-top:4px"></div></div>
               <div id="mgrProviders" style="font-size:0.75rem;margin-top:6px">حالة المواقع: بيتحقق...</div>
 
             </div>
@@ -1042,6 +1043,15 @@
       const ctx = jobs.length ? jobs.map((j)=>`${j.title}: ${j.stage} ${j.percent}% eta ${j.etaMin}min done=${j.done}`).join(" | ") : "no jobs yet";
       const r = await window.KEMET_ACCOUNTS?.callSmartPlanEngine?.(`You are the AI production manager inside Kemet Cinema site. Answer Ahmed in Egyptian Arabic, short and clear. Jobs: ${ctx}. Question: ${q}`, {});
       if (rep) rep.textContent = (r && r.ok) ? `🎩 ${JSON.stringify(r.plan).slice(0,400)}` : `🎩 ${jobs.length ? `الشغل الحالي: ${jobs[0].title} — ${jobs[0].stage}، تم ${jobs[0].percent}٪، فاضل تقريبًا ${jobs[0].etaMin} دقيقة.` : "لسه مفيش شغل في خط الإنتاج."}`;
+    };
+    const agBtn = document.getElementById("mgrAgentBtn");
+    if (agBtn) agBtn.onclick = async () => {
+      const el = document.getElementById("mgrAgent");
+      const w = (window.KEMET_ACCOUNTS?.getProviderValue?.("worker") || "").replace(/\/$/, "");
+      if (!w) { el.textContent = "اربط محركك الأول من الإعدادات."; return; }
+      try { const j = await (await fetch(`${w}/api/agent`)).json();
+        el.innerHTML = `أي وكيل ذكاء اصطناعي يقدر يرتبط وينتج من هنا:<br>رابط الربط: <b>${w}/api/agent</b><br>الخطوات: ${j.workflow.join(" ← ")}`;
+      } catch { el.textContent = "تعذر جلب بيانات الربط."; }
     };
     const aiSplit = document.getElementById("psAiSplitBtn");
     if (aiSplit) {
