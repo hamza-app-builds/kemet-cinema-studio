@@ -563,7 +563,8 @@ export default {
           const txt = await r.text().catch(() => "");
           tried.push(`${label}:${r.status}`);
           const m = txt.match(/Retry after (\d+)s/);
-          return m ? { waitSec: Math.min(Number(m[1]) + 2, 50) } : null;
+          if (m) return { waitSec: Math.min(Number(m[1]) + 2, 50) };
+          return r.status === 503 ? { waitSec: 20 } : null;
         };
         try {
           // Key currently 402s (no pollen balance): breaker skips it for 6h
@@ -578,10 +579,15 @@ export default {
             out = await pollTry("", "pollinations-anon");
             if (out && out instanceof Response) return out;
           }
-          if (out && out.waitSec) {
-            await new Promise((res) => setTimeout(res, out.waitSec * 1000));
-            out = await pollTry("", "pollinations-anon-retry");
+          // c27.2: retry loop — single wait-retry still failed slides on
+          // upstream 503/402 (verified proof run: 4/6 then 503s). Up to 3
+          // extra attempts, waiting retry-after or 20s on 503.
+          for (let attempt = 0; attempt < 3 && out && !(out instanceof Response); attempt++) {
+            const wait = out.waitSec || 20;
+            await new Promise((res) => setTimeout(res, wait * 1000));
+            out = await pollTry("", "pollinations-anon-retry" + (attempt ? attempt + 1 : ""));
             if (out && out instanceof Response) return out;
+            if (!out) out = { waitSec: 20 };
           }
         } catch (e) { tried.push("pollinations:" + String(e).slice(0, 60)); }
       }
