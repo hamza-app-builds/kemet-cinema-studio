@@ -229,6 +229,7 @@
   }
 
   function stopAll() {
+    speechGen++; // c28 cancel queued voices too
     syntheticTalkUntil = 0;
     currentPlayingTag = "";
     stopMusic();
@@ -310,7 +311,28 @@
     return { offsetSec, playSec };
   }
 
-  async function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
+  // c28 (Ahmed: voices overlap + foreign/Arabic mixed): ONE voice at a
+  // time via a global speech queue, and spoken text is pure Arabic only.
+  let speechQueue = Promise.resolve();
+  let speechGen = 0;
+  function cleanSpokenAr(t) {
+    return String(t || "")
+      .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+      .replace(/^\s*[\u0600-\u06FF]{2,14}\s*[:：]\s*/, "")
+      .replace(/https?:\/\/\S+/g, " ")
+      .replace(/[A-Za-z][A-Za-z0-9_'\-]*/g, " ")
+      .replace(/[#*_`~>|\\]/g, " ")
+      .replace(/[^\u0600-\u06FF\u0660-\u0669\s.،؟!…:؛\-]/g, " ")
+      .replace(/\s+([.،؟!…:؛])/g, "$1").replace(/\s+/g, " ").trim();
+  }
+  function speakCharacterLine(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
+    const gen = speechGen;
+    const run = () => (gen !== speechGen ? { durationMs: 300 } : speakCharacterLineInner(cleanSpokenAr(text), voiceId, acousticEnv, customAudioDataUrl, tag, egyptianVoice, emotion));
+    const p = speechQueue.then(run, run);
+    speechQueue = p.then(() => {}, () => {});
+    return p;
+  }
+  async function speakCharacterLineInner(text, voiceId = "M01", acousticEnv = "normal", customAudioDataUrl = "", tag = "", egyptianVoice = "", emotion = "") {
     const ac = ensureAudio();
     const rawClean = String(text || "").trim();
     const clean = window.KEMET_VOICE_STUDIO?.applyPronunciationDict ? window.KEMET_VOICE_STUDIO.applyPronunciationDict(rawClean) : rawClean;
@@ -444,7 +466,7 @@
       } catch (_) {}
     }
 
-    const estMs = Math.max(1600, Math.min(8200, Math.round((clean.length * 80) / (MIX.speed || 1.0))));
+    const estMs = Math.max(1600, Math.round((clean.length * 105) / (MIX.speed || 1.0))); // c28 no 8.2s cap: early resolve overlapped next voice
     const basePitch = vp.gender === "female" ? 1.18 : 0.90;
     const finalPitch = Math.max(0.58, Math.min(1.55, basePitch + (vp.detune || 0) / 600));
     const finalRate = Math.max(0.72, Math.min(1.38, (vp.rate || 1.0) * (MIX.speed || 1.0)));

@@ -950,7 +950,7 @@
       const prevSpeed = window.KEMET_AUDIO?.getMix?.().speed || 1.0;
       window.KEMET_AUDIO?.setMix?.({ speed: emo.rateMul });
       const lineToSpeak = [slide.narration, slide.dialogue].filter(Boolean).join(" ") || slide.headline || "";
-      const hardCapMs = Math.max(estSec + 9, 16) * 1000;
+      const hardCapMs = Math.max(estSec + 20, 25, lineToSpeak.length * 0.45) * 1000; // c28 never abandon a speaking voice (overlap root)
       await Promise.race([
         window.KEMET_AUDIO?.speakCharacterLine?.(lineToSpeak, slide.voiceCloneId || narr.voiceId, emo.acoustic || "normal", slide.recordedAudioUrl || "", "photo_movie", narr.egyptianVoice || "", slide.emotion || ""),
         new Promise((r) => setTimeout(r, hardCapMs)),
