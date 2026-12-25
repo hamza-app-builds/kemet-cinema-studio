@@ -808,7 +808,7 @@
         const vs = canvas.captureStream(25);
         const as = window.KEMET_AUDIO?.getOutputStream?.();
         const comb = new MediaStream([...vs.getVideoTracks(), ...(as ? as.getAudioTracks() : [])]);
-        const cands = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+        const cands = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm"];
         recMime = cands.find((m) => MediaRecorder.isTypeSupported(m)) || "";
         recExt = recMime.includes("mp4") ? "mp4" : "webm";
         recorder = recMime ? new MediaRecorder(comb, { mimeType: recMime, videoBitsPerSecond: 4000000 }) : new MediaRecorder(comb);
