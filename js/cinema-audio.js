@@ -449,33 +449,6 @@
     const finalPitch = Math.max(0.58, Math.min(1.55, basePitch + (vp.detune || 0) / 600));
     const finalRate = Math.max(0.72, Math.min(1.38, (vp.rate || 1.0) * (MIX.speed || 1.0)));
 
-    // 2. NATIVE ANDROID APK TEXT-TO-SPEECH (100% AUDIBLE OFFLINE INSIDE ANDROID WEBVIEW!)
-    if (window.KemetNative && typeof window.KemetNative.speakArabic === "function") {
-      try {
-        if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
-          const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
-          syntheticTalkUntil = Date.now() + estMs + 1500;
-          scheduleWordSyncedSfx(rawClean, estMs);
-          const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
-          if (started) {
-            return await new Promise((resolve) => {
-              let done = false;
-              const finish = () => {
-                if (!done) {
-                  done = true;
-                  pendingNativeTts.delete(uttId);
-                  syntheticTalkUntil = 0;
-                  resolve(finishSpeech(estMs, false));
-                }
-              };
-              pendingNativeTts.set(uttId, finish);
-              setTimeout(finish, estMs + 2800);
-            });
-          }
-        }
-      } catch (_) {}
-    }
-
     // 2.5 Azure Speech F0 — native Egyptian Arabic Neural voices (Salma/Shakir).
     // BYOK: region|subscription-key is kept on this device. F0 has 500k chars/month.
     const azureParts = String(window.KEMET_ACCOUNTS?.getProviderValue?.("azure_speech") || "").split("|");
@@ -511,6 +484,34 @@
       } catch (_) {
         // Continue only to local/native/browser speech engines; never switch to a paid cloud provider.
       }
+    }
+
+    // 3. NATIVE ANDROID APK TEXT-TO-SPEECH
+(100% AUDIBLE OFFLINE INSIDE ANDROID WEBVIEW!)
+    if (window.KemetNative && typeof window.KemetNative.speakArabic === "function") {
+      try {
+        if (window.KemetNative.isTtsReady && window.KemetNative.isTtsReady()) {
+          const uttId = `kemet_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+          syntheticTalkUntil = Date.now() + estMs + 1500;
+          scheduleWordSyncedSfx(rawClean, estMs);
+          const started = window.KemetNative.speakArabic(clean.slice(0, 480), finalPitch, finalRate, uttId);
+          if (started) {
+            return await new Promise((resolve) => {
+              let done = false;
+              const finish = () => {
+                if (!done) {
+                  done = true;
+                  pendingNativeTts.delete(uttId);
+                  syntheticTalkUntil = 0;
+                  resolve(finishSpeech(estMs, false));
+                }
+              };
+              pendingNativeTts.set(uttId, finish);
+              setTimeout(finish, estMs + 2800);
+            });
+          }
+        }
+      } catch (_) {}
     }
 
     // 3. Egyptian Voice Vault via Cloudflare Worker /api/tts (12s timeout + silence trim + cache!)
